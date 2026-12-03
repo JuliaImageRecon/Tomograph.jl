@@ -1,0 +1,9 @@
+[deps]
+Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+Tomograph = "b54b7fca-52f0-4877-80a2-d07011eef603"
+
+[sources]
+Tomograph = {path = ".."}
+
+[compat]
+Documenter = "1"
