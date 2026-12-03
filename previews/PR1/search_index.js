@@ -1,0 +1,3 @@
+var documenterSearchIndex = {"docs":
+[{"category":"section","location":"#Tomograph.jl","page":"Home","text":"","title":"Tomograph.jl"},{"category":"module","location":"#Tomograph","page":"Home","text":"Tomograph\n\nLinear inverse problems on named domains, independent of the imaging modality. A problem states what is solved: the operator, the measured data with its domain, the domain of the unknown, penalties and constraints. Solver specs state how, and Tomograph translates a problem into the details of a solver backend. Independent blocks run serially or in parallel, and the result is a Tomogram for an image domain. Modalities keep loading data, pre- and post-processing and building their problems.\n\n\n\n\n\n","title":"Tomograph"}]
+}
