@@ -1,0 +1,113 @@
+# # Connect a Modality Package
+#
+# A modality package knows its scanner: how data is stored, what an acquisition parameter means,
+# how the image relates to the measurement. Tomograph knows inverse problems. This page builds a
+# small CT package, `ToyCT`, that reconstructs a stack of slices with Tomograph, and lists what a
+# modality does at each step:
+#
+# 1. **Domains**: where the image lies and how its dimensions are called.
+# 2. **Operators and data**: per block, on the requested device, in matching order.
+# 3. **The problem**: which axes are independent, which penalties, which solver.
+# 4. **The result**: post-processing and returning a `Tomogram`.
+#
+# [Modalities, Problems and Backends](@ref) explains why the work is divided like this.
+
+using Tomograph, Tomograms, CTOperators, LinearOperatorCollection
+include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
+include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
+
+# ## The package
+#
+# The acquisition holds what the scanner recorded: the views and detector of a parallel-beam scan,
+# the heights of the slices and one sinogram per slice.
+
+module ToyCT
+
+using Tomograph, Tomograms, CTOperators, LinearOperatorCollection
+using Tomograph: Context, DataTerm, Penalty, L2, CGNRSpec, PositiveProjection, @problem, @storage
+
+struct Acquisition
+  angles::Vector{Float64}           # view angles (rad)
+  nu::Int                           # detector cells
+  du::Float64                       # cell size (mm)
+  heights::Vector{Float64}          # slice positions (mm)
+  sinograms::Array{Float32,3}       # cells × views × slices
+end
+
+## 1. Domains: the grid from the reconstruction parameters, the slices at their heights.
+function imagedomain(acq::Acquisition, matrix::Int, fov::Float64)
+  spacing = fov / matrix
+  dz = length(acq.heights) > 1 ? acq.heights[2] - acq.heights[1] : 1.0
+  grid = GridGeometry((matrix, matrix, length(acq.heights)); spacing=(spacing, spacing, dz),
+                      center=(0.0, 0.0, sum(acq.heights) / length(acq.heights)))
+  ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3)))
+end
+
+## 2. Operators: one projector of a slice, built on the device of the storage type.
+function projector(acq::Acquisition, xdomain, S)
+  g = Tomograms.geometry(xdomain)
+  slice = GridGeometry(size(g)[1:2]; spacing=voxelsize(g)[1:2], center=(0, 0))
+  scan = parallel_beam(; angles=acq.angles, nu=acq.nu, nv=1, du=acq.du)
+  JosephProjector(slice, scan; storage=Base.typename(S).wrapper)
+end
+
+## 3. The problem: slices are independent; one projector for all of them.
+function reconstruct(acq::Acquisition; matrix=128, fov=128.0, lambda=1.0, iterations=30,
+                     storage=Vector{Float32})
+  xdomain = imagedomain(acq, matrix, fov)
+  A = projector(acq, xdomain, storage)
+  AHA = normalOperator(A)
+  problem = @problem xdomain penalties = [Penalty(L2(lambda))] constraints = [PositiveProjection()] begin
+    @independent z in 1:length(acq.heights)
+    DataTerm(A=A, AHA=AHA, b=convert(@storage, vec(acq.sinograms[:, :, z])))
+  end
+  image = Tomograph.solve(problem, CGNRSpec(; iterations); ctx=Context(storage), eltype=Float32)
+  ## 4. The result: attenuation per millimeter, as the projector integrates in millimeters
+  image
+end
+
+end # module
+nothing #hide
+
+# ## Using it
+#
+# A user of the package sees only its own vocabulary: an acquisition and reconstruction
+# parameters.
+
+grid = GridGeometry((128, 128, 3); spacing=(1.0, 1.0, 10.0), center=(0, 0, 0))
+truth = Float32.(volume_phantom(grid))
+angles = collect(range(0, pi, 181)[1:180])
+P = JosephProjector(GridGeometry((128, 128); center=(0, 0)), parallel_beam(; angles, nu=192, nv=1, du=1.0))
+sinograms = cat((dropdims(P * truth[:, :, z]; dims=2) for z in 1:3)...; dims=3)
+acq = ToyCT.Acquisition(angles, 192, 1.0, [-10.0, 0.0, 10.0], sinograms)
+reco = ToyCT.reconstruct(acq; matrix=96, fov=128.0)
+summary(reco)
+
+#-
+
+images_figure(["z = $(Tomograms.axiscoords(geometry(reco), 3)[z]) mm" => reco[z=z] for z in 1:3]; colorrange=(0, 0.4)) #hide
+
+# The reconstruction grid (96 pixels of 1.33 mm) differs from that of the simulation; the
+# `Tomogram` carries its own, so the slices are drawn at the right size and height.
+#
+# ## The checklist
+#
+# **Domains.** Build the domain of the unknown from the acquisition and the reconstruction
+# parameters: a `GridGeometry` in millimeters, with the space of the scanner if it is known
+# (see [Tomograms.jl](https://juliaimagerecon.github.io/Tomograms.jl/dev)), and axes named as the
+# package calls them. Unknowns without a grid get a domain of the package
+# ([Reconstruct Unknowns of Several Parts](@ref)).
+#
+# **Operators and data.** Build them per block, with the storage type of the context
+# (`@storage`), so that the same code runs on the CPU and the GPU. The operator takes the values
+# of a block in the memory order of the domain ([Match the Value Order of an Operator](@ref)) and
+# returns the data in the order of `b`. Decide what is shared between blocks by where it is
+# built ([Share or Copy Operators Across Blocks](@ref)).
+#
+# **The problem.** Mark the independent axes; values that are measured together stay in one
+# block ([Independent and Coupled Values](@ref)). Translate the package's parameters into
+# penalties, constraints and a solver spec.
+#
+# **The result.** `solve` returns a `Tomogram` on the domain. Post-processing stays with the
+# package: taking the real part, scaling to physical units, adding metadata. Several problems in
+# a row are the package's code too ([Chain Problems](@ref)).

@@ -1,0 +1,75 @@
+# # Reconstruct Unknowns of Several Parts
+#
+# Sometimes the data depends on more than the image. A CT detector may add an unknown offset to
+# every view, drifting over the scan; reconstructing the image alone then turns the offsets into
+# streaks. The fix is to make the offsets unknowns too: the unknown has two parts, the image and
+# the offsets, on two domains. A [`JointDomain`](@ref Tomograph.JointDomain) joins them, and the
+# result has one array per part.
+
+using Tomograph, Tomograms, CTOperators, LinearAlgebra
+using Tomograph: Context, DataTerm, LinearInverseProblem, JointDomain, OnPart, Penalty, L2, CGNRSpec, KaczmarzSpec
+include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
+include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
+
+# ## The scan with offsets
+#
+# 60 views of a 32 × 32 slice; every view has its own offset. The projector is used as a matrix
+# here, because Kaczmarz' method below works on its rows.
+
+n, nu, nviews = 32, 48, 60
+grid = GridGeometry((n, n); center=(0, 0))
+truth = slice_phantom(grid)
+P = JosephProjector(grid, parallel_beam(; angles=range(0, pi, nviews + 1)[1:nviews], nu=nu, nv=1, du=1.0); eltype=Float64)
+M = reduce(hcat, vec(P * reshape(Float64.(1:n^2 .== j), n, n)) for j in 1:n^2)
+offsets = 0.5 .* sin.(range(0, 3pi, nviews))
+b = M * vec(truth) .+ repeat(offsets; inner=nu)
+nothing #hide
+
+# ## The domain of the offsets
+#
+# The offsets have no grid: they belong to the views of the scan. The modality defines a domain
+# for them, a subtype of `Tomograms.AbstractDomain` with the names and sizes of its dimensions:
+
+struct ViewDomain <: Tomograms.AbstractDomain
+  nviews::Int
+end
+Tomograms.dims(::ViewDomain) = (:view,)
+Base.size(d::ViewDomain) = (d.nviews,)
+
+# ## The joint problem
+#
+# The operator maps both parts to the data: the projection of the image plus the offset of each
+# view on all of its detector cells. Its columns follow the parts, the image first:
+
+E = kron(Matrix(1.0I, nviews, nviews), ones(nu))
+A = hcat(M, E)
+xdomain = JointDomain(image=ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2))), offset=ViewDomain(nviews))
+
+# The offsets get a stronger penalty than the image: [`OnPart`](@ref Tomograph.OnPart) restricts a
+# penalty to one part. Different weights per part need Kaczmarz' method.
+
+problem = LinearInverseProblem(xdomain, DataTerm(A=A, b=b);
+                               penalties=[OnPart(:image, Penalty(L2(1e-2))), OnPart(:offset, Penalty(L2(1.0)))])
+ctx = Context(Vector{Float64})
+result = Tomograph.solve(problem, KaczmarzSpec(; iterations=30); ctx, eltype=Float64)
+keys(result)
+
+# Without the offsets as unknowns, the same data gives streaks:
+
+imageonly = Tomograph.solve(LinearInverseProblem(xdomain.parts.image, DataTerm(A=M, b=b); penalties=[Penalty(L2(1e-2))]),
+                            KaczmarzSpec(; iterations=30); ctx, eltype=Float64)
+images_figure(["phantom" => Tomogram(truth, grid), "image alone" => imageonly, "image and offsets" => result.image]; #hide
+              truth=Tomogram(truth, grid), colorrange=(0, 0.5)) #hide
+
+#-
+
+fig = Figure(size=(500, 240)) #hide
+ax = Axis(fig[1, 1]; xlabel="view", ylabel="offset") #hide
+lines!(ax, offsets; label="true") #hide
+scatter!(ax, result.offset; markersize=6, label="estimated") #hide
+axislegend(ax; position=:lb) #hide
+fig #hide
+
+# The image part is a `Tomogram`; the offsets are a plain array of the size of their domain. A
+# modality that wants more can add a method of [`Tomograph.allocate`](@ref) for its domain; see
+# [Connect a Modality Package](@ref).
