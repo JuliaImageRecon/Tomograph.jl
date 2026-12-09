@@ -10,7 +10,7 @@ building their problems.
 """
 module Tomograph
 
-using Tomograms: Tomograms, ImageDomain, dimnum
+using Tomograms: Tomograms, AbstractDomain, ImageDomain
 import RegularizedLeastSquares
 
 include("blocks.jl")
