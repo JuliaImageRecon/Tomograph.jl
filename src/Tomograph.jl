@@ -10,4 +10,11 @@ building their problems.
 """
 module Tomograph
 
+using Tomograms: Tomograms, ImageDomain, dimnum
+import RegularizedLeastSquares
+
+include("blocks.jl")
+include("problems.jl")
+include("solve.jl")
+
 end
