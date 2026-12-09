@@ -118,19 +118,38 @@ xname(::Blocks{X}) where {X} = X
 bname(::Blocks{X,B}) where {X,B} = B
 blocklength(b::Blocks) = blocklength(b.blocks)
 
+# the axes and the first data term known without calling a block function: shared and indexed
+# blocks are looked into, built blocks are not
+knownaxes(t::DataTerm) = NamedTuple()
+function knownaxes(b::Blocks)
+  ax = NamedTuple{(xname(b),)}((blocklength(b),))
+  b.blocks isa BuiltBlocks ? ax : merge(ax, knownaxes(firstpart(b.blocks)))
+end
+knownterm(t::DataTerm) = t
+knownterm(b::Blocks) = b.blocks isa BuiltBlocks ? nothing : knownterm(firstpart(b.blocks))
+firstpart(b::SharedBlocks) = b.part
+firstpart(b::IndexedBlocks) = first(b.parts)
+
 """
     independentaxes(blocks, ctx)
 
 The independent axes of a split problem as a `NamedTuple` from the name in the unknown to the
-number of blocks, from the outside in. Built blocks are built once for the first index.
+number of blocks, from the outside in. Built blocks are built once for the first index; for
+inspection, the solve does not use it.
 """
 independentaxes(t::DataTerm, ctx::Context) = NamedTuple()
 independentaxes(b::Blocks, ctx::Context) =
   merge(NamedTuple{(xname(b),)}((blocklength(b),)), independentaxes(block(b.blocks, 1, ctx), ctx))
 
-# the first data term, to check sizes
-firstterm(t::DataTerm, ctx::Context) = t
-firstterm(b::Blocks, ctx::Context) = firstterm(block(b.blocks, 1, ctx), ctx)
+function Base.show(io::IO, t::DataTerm)
+  parts = String[]
+  t.A === nothing || push!(parts, "A: $(join(size(t.A), "\u00d7"))")
+  t.AHA === nothing || push!(parts, "AHA: $(join(size(t.AHA), "\u00d7"))")
+  t.b === nothing || push!(parts, "b: $(length(t.b))")
+  t.AHb === nothing || push!(parts, "AHb: $(length(t.AHb))")
+  t.basis === nothing || push!(parts, "basis: $(join(size(t.basis), "\u00d7"))")
+  print(io, "DataTerm(", join(parts, ", "), ")")
+end
 
 function Base.show(io::IO, b::Blocks)
   name = xname(b) == bname(b) ? repr(xname(b)) : "$(repr(xname(b))) => $(repr(bname(b)))"

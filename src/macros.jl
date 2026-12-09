@@ -46,7 +46,7 @@ end
     @problem xdomain [keyword = value ...] begin ... end
 
 `LinearInverseProblem(xdomain, @blocks(begin ... end); keyword = value ...)`: the body is that of
-[`@blocks`](@ref), the keywords those of [`LinearInverseProblem`](@ref) (`penalties`, `ctx`).
+[`@blocks`](@ref), the keywords those of [`LinearInverseProblem`](@ref) (`penalties`, `constraints`).
 """
 macro problem(xdomain, args...)
   isempty(args) && throw(ArgumentError("@problem needs a body: @problem xdomain [keywords] begin ... end"))

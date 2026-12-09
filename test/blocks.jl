@@ -39,17 +39,35 @@ end
   blocks(A, n) = Blocks(:frame, n) do f, ctx
     DataTerm(A=A, b=u[:, 1])
   end
-  @test LinearInverseProblem(xdom, blocks(S, L); ctx) isa LinearInverseProblem
-  @test_throws DimensionMismatch LinearInverseProblem(xdom, blocks(S[:, 1:24], L); ctx)
-  @test_throws DimensionMismatch LinearInverseProblem(xdom, blocks(S, L - 1); ctx)
-  @test_throws ArgumentError LinearInverseProblem(xdom, Blocks(:time, DataTerm(A=S, b=u[:, 1]), L); ctx)
+  @test LinearInverseProblem(xdom, blocks(S, L)) isa LinearInverseProblem
+  # the axes and terms known without building are checked at once, the rest when solving
+  @test_throws DimensionMismatch LinearInverseProblem(xdom, blocks(S, L - 1))
+  @test_throws ArgumentError LinearInverseProblem(xdom, Blocks(:time, DataTerm(A=S, b=u[:, 1]), L))
+  @test_throws DimensionMismatch LinearInverseProblem(xdom, Blocks(:frame, DataTerm(A=S[:, 1:24], b=u[:, 1]), L))
+  small = LinearInverseProblem(xdom, blocks(S[:, 1:24], L))
+  @test_throws DimensionMismatch Tomograph.solve(small, CGNRSpec(); ctx, eltype=Float64)
+  # an axis that is split twice
+  twice = LinearInverseProblem(xdom, Blocks(:frame, L) do f, ctx
+    Blocks(:frame, DataTerm(A=S, b=u[:, 1]), L)
+  end)
+  @test_throws ArgumentError Tomograph.solve(twice, CGNRSpec(); ctx, eltype=Float64)
+  # building the problem calls no block function; solving calls each once per index
+  calls = Ref(0)
+  counted = Blocks(:frame, L) do f, ctx
+    calls[] += 1
+    DataTerm(A=S, b=u[:, f])
+  end
+  prob = LinearInverseProblem(xdom, counted)
+  @test calls[] == 0
+  Tomograph.solve(prob, CGNRSpec(); ctx, eltype=Float64)
+  @test calls[] == L
 end
 
 @testitem "Solve: block by block" tags = [:blocks] setup = [Frames] begin
   blocks = Blocks(:frame, L) do f, ctx
     DataTerm(A=S, b=u[:, f])
   end
-  prob = LinearInverseProblem(xdom, blocks; penalties=[Penalty(L2(1e-3))], ctx)
+  prob = LinearInverseProblem(xdom, blocks; penalties=[Penalty(L2(1e-3))])
   img = Tomograph.solve(prob, CGNRSpec(; iterations=50); ctx, eltype=Float64)
   @test img isa Tomogram && Tomograms.domain(img) == xdom
   for f in 1:L
@@ -60,7 +78,7 @@ end
   normal = Blocks(:frame, L) do f, ctx
     DataTerm(AHA=S' * S, AHb=S' * u[:, f])
   end
-  img2 = Tomograph.solve(LinearInverseProblem(xdom, normal; penalties=[Penalty(L2(1e-3))], ctx),
+  img2 = Tomograph.solve(LinearInverseProblem(xdom, normal; penalties=[Penalty(L2(1e-3))]),
                          CGNRSpec(; iterations=50); ctx, eltype=Float64)
   @test parent(img2) ≈ parent(img)
   # the presented order is a permutation of the result
@@ -80,7 +98,7 @@ end
   plain = Blocks(:frame, L) do f, ctx
     DataTerm(A=S, b=u[:, f])
   end
-  solveit(blocks) = Tomograph.solve(LinearInverseProblem(xdom, blocks; penalties=[Penalty(L2(1e-3))], ctx),
+  solveit(blocks) = Tomograph.solve(LinearInverseProblem(xdom, blocks; penalties=[Penalty(L2(1e-3))]),
                                     CGNRSpec(; iterations=50); ctx, eltype=Float64)
   img = solveit(inbasis)
   # what RegularizedLeastSquares gives for the coefficients, mapped to the image

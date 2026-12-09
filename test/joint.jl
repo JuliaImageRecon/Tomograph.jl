@@ -1,7 +1,7 @@
 @testsnippet Background begin
   using Tomograms, RegularizedLeastSquares
-  using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, JointDomain, OnPart, Penalty, L2, Positive,
-                   CGNRSpec, KaczmarzSpec
+  using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, JointDomain, OnPart, Penalty, L2, PositiveProjection,
+                   RealProjection, CGNRSpec, KaczmarzSpec
   # a domain the modality defines: background coefficients, no grid
   struct BackgroundDomain{A<:NamedTuple} <: Tomograms.AbstractDomain
     axes::A
@@ -26,28 +26,30 @@ end
   @test sprint(show, xdom) == "JointDomain(particles: x, y, z, frame; background: coefficient, frame)"
   @test_throws ArgumentError JointDomain()
   @test_throws ArgumentError JointDomain(particles=particles, background=rand(3))
-  @test LinearInverseProblem(xdom, perframe; ctx) isa LinearInverseProblem
+  @test LinearInverseProblem(xdom, perframe) isa LinearInverseProblem
   # the independent axis must be in every part
   nobg = JointDomain(particles=particles, background=BackgroundDomain((coefficient=1:K,)))
-  @test_throws ArgumentError LinearInverseProblem(nobg, perframe; ctx)
-  # sizes: the block's unknown is both parts
-  @test_throws DimensionMismatch LinearInverseProblem(xdom, Blocks(:frame, L) do f, ctx
+  @test_throws ArgumentError LinearInverseProblem(nobg, perframe)
+  # sizes: the block's unknown is both parts; checked when the block is built
+  onlyS = LinearInverseProblem(xdom, Blocks(:frame, L) do f, ctx
     DataTerm(A=S, b=u[:, f])
-  end; ctx)
+  end)
+  @test_throws DimensionMismatch Tomograph.solve(onlyS, KaczmarzSpec(); ctx, eltype=Float64)
+  @test_throws DimensionMismatch LinearInverseProblem(xdom, Blocks(:frame, DataTerm(A=S, b=u[:, 1]), L))
   # OnPart
-  @test_throws ArgumentError OnPart(:particles, OnPart(:background, Positive()))
-  @test_throws ArgumentError LinearInverseProblem(xdom, perframe; constraints=[OnPart(:foreground, Positive())], ctx)
-  @test_throws ArgumentError LinearInverseProblem(xdom, perframe; penalties=[OnPart(:particles, Positive())], ctx)
+  @test_throws ArgumentError OnPart(:particles, OnPart(:background, PositiveProjection()))
+  @test_throws ArgumentError LinearInverseProblem(xdom, perframe; constraints=[OnPart(:foreground, PositiveProjection())])
+  @test_throws ArgumentError LinearInverseProblem(xdom, perframe; penalties=[OnPart(:particles, PositiveProjection())])
   @test_throws ArgumentError LinearInverseProblem(particles, Blocks(:frame, L) do f, ctx
     DataTerm(A=S, b=u[:, f])
-  end; constraints=[OnPart(:particles, Positive())], ctx)
+  end; constraints=[OnPart(:particles, PositiveProjection())])
 end
 
 @testitem "JointDomain: background estimation" tags = [:joint] setup = [Background] begin
   λ, β = 0.1, 2.0
-  prob = LinearInverseProblem(xdom, perframe; ctx,
+  prob = LinearInverseProblem(xdom, perframe;
                               penalties=[OnPart(:particles, Penalty(L2(λ))), OnPart(:background, Penalty(L2(β)))],
-                              constraints=[OnPart(:particles, Positive())])
+                              constraints=[OnPart(:particles, PositiveProjection())])
   res = Tomograph.solve(prob, KaczmarzSpec(; iterations=20); ctx, eltype=Float64)
   @test keys(res) == (:particles, :background)
   @test res.particles isa Tomogram && Tomograms.domain(res.particles) == particles
@@ -65,7 +67,7 @@ end
   # CGNR takes one weight only
   @test_throws ArgumentError Tomograph.solve(prob, CGNRSpec(); ctx, eltype=Float64)
   # with one weight for both parts, CGNR solves it
-  same = LinearInverseProblem(xdom, perframe; penalties=[Penalty(L2(λ))], ctx)
+  same = LinearInverseProblem(xdom, perframe; penalties=[Penalty(L2(λ))])
   @test Tomograph.solve(same, CGNRSpec(); ctx, eltype=Float64) isa NamedTuple
 end
 
@@ -77,9 +79,9 @@ end
   bg = BackgroundDomain((coefficient=1:K, bgframe=1:Γ))
   T = rand(M * L, N * J + K * Γ)
   y = rand(M * L)
-  prob = LinearInverseProblem(JointDomain(particles=keyframes, background=bg), DataTerm(A=T, b=y); ctx,
+  prob = LinearInverseProblem(JointDomain(particles=keyframes, background=bg), DataTerm(A=T, b=y);
                               penalties=[OnPart(:particles, Penalty(L2(0.1))), OnPart(:background, Penalty(L2(1.0)))],
-                              constraints=[OnPart(:particles, Positive())])
+                              constraints=[OnPart(:particles, PositiveProjection())])
   res = Tomograph.solve(prob, KaczmarzSpec(; iterations=10); ctx, eltype=Float64)
   w = vcat(fill(0.1, N * J), fill(1.0, K * Γ))
   mask = vcat(trues(N * J), falses(K * Γ))
@@ -88,4 +90,22 @@ end
   @test vec(parent(res.particles)) ≈ x[1:N*J]
   @test vec(res.background) ≈ x[N*J+1:end]
   @test size(res.background) == (K, Γ)
+end
+
+@testitem "Terms of the backend" tags = [:joint] setup = [Background] begin
+  # a backend term passes through, also restricted to a part; RealProjection
+  λ = 0.1
+  prob = LinearInverseProblem(xdom, perframe; penalties=[Penalty(L2(λ))],
+                              constraints=[OnPart(:particles, PositiveRegularization()), RealProjection()])
+  res = Tomograph.solve(prob, KaczmarzSpec(; iterations=20); ctx, eltype=Float64)
+  mask = vcat(trues(N), falses(K))
+  x = solve!(Kaczmarz(G; reg=[L2Regularization(λ), MaskedRegularization(PositiveRegularization(), mask),
+                              RealRegularization()], iterations=20), u[:, 1])
+  @test vec(parent(res.particles)[:, :, :, 1]) ≈ x[1:N]
+  @test_throws ArgumentError LinearInverseProblem(xdom, perframe; penalties=[rand(3)])
+  # the normalization of the spec is passed on
+  spec = KaczmarzSpec(; iterations=20, normalizeReg=SystemMatrixBasedNormalization())
+  res2 = Tomograph.solve(LinearInverseProblem(xdom, perframe; penalties=[Penalty(L2(λ))]), spec; ctx, eltype=Float64)
+  y = solve!(Kaczmarz(G; reg=[L2Regularization(λ)], normalizeReg=SystemMatrixBasedNormalization(), iterations=20), u[:, 1])
+  @test vec(parent(res2.particles)[:, :, :, 1]) ≈ y[1:N]
 end

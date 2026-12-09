@@ -26,8 +26,9 @@ end
     DataTerm(A=Az, b=data[:, z, repetition])
   end
   @test b isa Blocks && independentaxes(b, ctx) == (z=2, repetition=3)
-  prob = LinearInverseProblem(xdom, b; ctx)
   built[] = 0
+  prob = LinearInverseProblem(xdom, b)
+  @test built[] == 0                       # building the problem calls no block function
   img = Tomograph.solve(prob, CGNRSpec(); ctx, eltype=Float64)
   @test built[] == 2                       # once per slice, not per (slice, repetition)
   # the name in the data
@@ -49,7 +50,7 @@ end
     @independent repetition in 1:3
     DataTerm(A=operator(z, @context), b=S(data[:, z, repetition]))
   end
-  @test LinearInverseProblem(xdom, b; ctx) isa LinearInverseProblem
+  @test Tomograph.solve(LinearInverseProblem(xdom, b), CGNRSpec(); ctx, eltype=Float64) isa Tomogram
   @test expanderror(:(@blocks begin
     S = @storage
     @independent z in 1:2
@@ -65,7 +66,7 @@ end
     DataTerm(A=Az, b=data[:, z, repetition])
   end
   @test independentaxes(sliceblocks(data), ctx) == (z=2, repetition=3)
-  prob = @problem xdom penalties = [Penalty(L2(1e-3))] ctx = ctx begin
+  prob = @problem xdom penalties = [Penalty(L2(1e-3))] begin
     @independent z in 1:2
     Az = A(z)
     @independent repetition in 1:3

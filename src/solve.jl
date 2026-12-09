@@ -2,36 +2,61 @@
 
 abstract type AbstractLinearSolverSpec end
 
+const NoNormalization = RegularizedLeastSquares.NoNormalization
+const Normalization = RegularizedLeastSquares.AbstractRegularizationNormalization
+
 """
-    CGNRSpec(; iterations=10)
+    CGNRSpec(; iterations=10, normalizeReg=NoNormalization())
 
 Conjugate gradients on the normal equations (RegularizedLeastSquares' `CGNR`). Needs `AHA` or `A`,
-and `b` or `AHb`. Allows `L2` penalties with one weight for the whole unknown, and constraints.
+and `b` or `AHb`. Allows `L2` penalties with one weight for the whole unknown, and projections.
+`normalizeReg` is RegularizedLeastSquares' normalization of the penalty weights, computed per block.
 """
-struct CGNRSpec <: AbstractLinearSolverSpec
+struct CGNRSpec{N<:Normalization} <: AbstractLinearSolverSpec
   iterations::Int
+  normalizeReg::N
 end
-CGNRSpec(; iterations::Integer=10) = CGNRSpec(iterations)
+CGNRSpec(; iterations::Integer=10, normalizeReg::Normalization=NoNormalization()) = CGNRSpec(iterations, normalizeReg)
 
 """
-    KaczmarzSpec(; iterations=10)
+    KaczmarzSpec(; iterations=10, normalizeReg=NoNormalization())
 
 Kaczmarz' method (RegularizedLeastSquares' `Kaczmarz`). Needs `A` and `b`. Allows `L2` penalties,
-also with different weights per part (all positive), and constraints.
+also with different weights per part (all positive; then without or with system matrix based
+normalization), and projections. `normalizeReg` as for [`CGNRSpec`](@ref).
 """
-struct KaczmarzSpec <: AbstractLinearSolverSpec
+struct KaczmarzSpec{N<:Normalization} <: AbstractLinearSolverSpec
   iterations::Int
+  normalizeReg::N
 end
-KaczmarzSpec(; iterations::Integer=10) = KaczmarzSpec(iterations)
+KaczmarzSpec(; iterations::Integer=10, normalizeReg::Normalization=NoNormalization()) = KaczmarzSpec(iterations, normalizeReg)
+
+"""
+    FISTASpec(; iterations=50, normalizeReg=NoNormalization())
+
+The fast iterative shrinkage-thresholding algorithm (RegularizedLeastSquares' `FISTA`). Needs `AHA` or
+`A`, and `b` or `AHb`. Allows one penalty of any kind, such as `L1` of a transform of the image, and
+projections. `normalizeReg` as for [`CGNRSpec`](@ref).
+"""
+struct FISTASpec{N<:Normalization} <: AbstractLinearSolverSpec
+  iterations::Int
+  normalizeReg::N
+end
+FISTASpec(; iterations::Integer=50, normalizeReg::Normalization=NoNormalization()) = FISTASpec(iterations, normalizeReg)
 
 rlssolver(::CGNRSpec) = RegularizedLeastSquares.CGNR
 rlssolver(::KaczmarzSpec) = RegularizedLeastSquares.Kaczmarz
-rlsoptions(s::AbstractLinearSolverSpec) = (; iterations=s.iterations)
+rlssolver(::FISTASpec) = RegularizedLeastSquares.FISTA
+rlsoptions(s::AbstractLinearSolverSpec) = (; iterations=s.iterations, normalizeReg=s.normalizeReg)
 # whether the solver needs A and b (rows), or also runs on AHA and AHb
-needsA(::CGNRSpec) = false
+needsA(::AbstractLinearSolverSpec) = false
 needsA(::KaczmarzSpec) = true
+# whether the solver folds L2 penalties into its iteration (and takes no other penalties), or applies
+# the proximal map of one penalty of any kind
+foldsL2(::AbstractLinearSolverSpec) = false
+foldsL2(::Union{CGNRSpec,KaczmarzSpec}) = true
 # whether the solver takes an L2 weight per value of the unknown
-perentryL2(::CGNRSpec) = false
+perentryL2(::AbstractLinearSolverSpec) = false
 perentryL2(::KaczmarzSpec) = true
 
 """
@@ -59,6 +84,8 @@ function solve(p::LinearInverseProblem, spec::AbstractLinearSolverSpec; ctx::Con
 end
 
 function solveblocks!(out, p, spec, b::Blocks, i::NamedTuple, ctx)
+  haskey(i, xname(b)) && throw(ArgumentError("block $i: the blocks are split along $(xname(b)) twice"))
+  checkaxis(p.xdomain, xname(b), blocklength(b))
   for k in 1:blocklength(b)
     solveblocks!(out, p, spec, block(b.blocks, k, ctx), merge(i, NamedTuple{(xname(b),)}((k,))), ctx)
   end
@@ -67,10 +94,11 @@ end
 function solveblocks!(out, p, spec, t::DataTerm, i::NamedTuple, ctx)
   name = nameof(typeof(spec))
   needsA(spec) && (t.A === nothing || t.b === nothing) && throw(ArgumentError("$name needs the forward operator A and the data b"))
+  checkterm(t, p.xdomain, i, "block $i")
   parts = partsof(p.xdomain)
   ranges = partranges(blockvalues(parts, keys(i)))
   reg = rlsterms(p, spec, t, ranges)
-  opts = (; (isempty(reg) ? (;) : (; reg))..., normalizeReg=RegularizedLeastSquares.NoNormalization(), rlsoptions(spec)...)
+  opts = (; (isempty(reg) ? (;) : (; reg))..., rlsoptions(spec)...)
   if needsA(spec)
     solver = rlssolver(spec)(t.A; opts...)
     data = t.b
@@ -94,43 +122,65 @@ end
 
 # --- Penalties and constraints as RegularizedLeastSquares terms ---------------------------------
 
-lambda(q::Penalty{<:L2}) = q.term.lambda
+lambda(q::Penalty) = q.term.lambda
 lambda(q::OnPart) = lambda(q.term)
+# a plain L2 penalty of the image, which solvers like CGNR fold into their iteration
+isl2(q) = q isa Union{Penalty{<:L2,Nothing},OnPart{<:Any,<:Penalty{<:L2,Nothing}}}
 termranges(q, ranges) = Tuple(ranges)
 termranges(q::OnPart, ranges) = map(n -> ranges[n], q.part)
 
 function rlsterms(p, spec, t::DataTerm, ranges)
   n = last(last(Tuple(ranges)))
+  name = nameof(typeof(spec))
   terms = Any[]
-  if !isempty(p.penalties)
-    # the L2 weight of every value of the unknown
-    w = zeros(n)
-    for q in p.penalties, r in termranges(q, ranges)
-      w[r] .+= lambda(q)
+  if foldsL2(spec)
+    for q in p.penalties
+      isl2(q) || q isa BackendTerm || (q isa OnPart && q.term isa BackendTerm) ||
+        throw(ArgumentError("$name allows plain L2 penalties only; for other penalties, such as L1 or a penalty with a transform, use FISTASpec"))
     end
-    if allequal(w)
-      push!(terms, inbasis(RegularizedLeastSquares.L2Regularization(w[1]), t.basis))
-    else
-      perentryL2(spec) ||
-        throw(ArgumentError("$(nameof(typeof(spec))) takes one L2 weight for the whole unknown; for weights per part use KaczmarzSpec"))
-      t.basis === nothing || throw(ArgumentError("L2 weights per part together with a basis are not supported yet"))
-      all(>(0), w) || throw(ArgumentError("with L2 weights per part, every part needs a positive weight"))
-      push!(terms, RegularizedLeastSquares.L2Regularization(w))
+    l2 = filter(isl2, p.penalties)
+    if !isempty(l2)
+      # the L2 weight of every value of the unknown
+      w = zeros(n)
+      for q in l2, r in termranges(q, ranges)
+        w[r] .+= lambda(q)
+      end
+      if allequal(w)
+        push!(terms, inbasis(RegularizedLeastSquares.L2Regularization(w[1]), t.basis))
+      else
+        perentryL2(spec) ||
+          throw(ArgumentError("$name takes one L2 weight for the whole unknown; for weights per part use KaczmarzSpec"))
+        t.basis === nothing || throw(ArgumentError("L2 weights per part together with a basis are not supported yet"))
+        all(>(0), w) || throw(ArgumentError("with L2 weights per part, every part needs a positive weight"))
+        push!(terms, RegularizedLeastSquares.L2Regularization(w))
+      end
     end
+    others = filter(!isl2, p.penalties)
+  else
+    length(p.penalties) <= 1 || throw(ArgumentError("$name allows one penalty, got $(length(p.penalties))"))
+    others = p.penalties
   end
-  for c in p.constraints
-    push!(terms, inbasis(rlsconstraint(c, n, ranges), t.basis))
+  # the other penalties and the constraints, as terms of the backend
+  for q in (others..., p.constraints...)
+    push!(terms, inbasis(rlsterm(q, n, ranges), t.basis))
   end
   identity.(terms)
 end
 
-rlsconstraint(::Positive, n, ranges) = RegularizedLeastSquares.PositiveRegularization()
-function rlsconstraint(c::OnPart, n, ranges)
+rlsterm(q::Penalty, n, ranges) = transformed(rlspenalty(q.term), q.transform)
+rlspenalty(r::L2) = RegularizedLeastSquares.L2Regularization(r.lambda)
+rlspenalty(r::L1) = RegularizedLeastSquares.L1Regularization(r.lambda)
+transformed(reg, ::Nothing) = reg
+transformed(reg, W) = RegularizedLeastSquares.TransformedRegularization(reg, W)
+rlsterm(::RealProjection, n, ranges) = RegularizedLeastSquares.RealRegularization()
+rlsterm(::PositiveProjection, n, ranges) = RegularizedLeastSquares.PositiveRegularization()
+rlsterm(r::BackendTerm, n, ranges) = r
+function rlsterm(q::OnPart, n, ranges)
   mask = zeros(Bool, n)
-  for r in termranges(c, ranges)
+  for r in termranges(q, ranges)
     mask[r] .= true
   end
-  RegularizedLeastSquares.MaskedRegularization(rlsconstraint(c.term, n, ranges), mask)
+  RegularizedLeastSquares.MaskedRegularization(rlsterm(q.term, n, ranges), mask)
 end
 
 # a term on the image x = B c as a term on the coefficients c
