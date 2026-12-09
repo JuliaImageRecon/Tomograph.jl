@@ -66,3 +66,26 @@ end
   # the presented order is a permutation of the result
   @test Tomograms.dims(permutedims(img, (4, 1, 2, 3, 5))) == (:contrast, :x, :y, :z, :frame)
 end
+
+@testitem "Solve: in a basis" tags = [:blocks] setup = [Frames] begin
+  # the orthonormal DCT (its columns are the basis functions) and the system matrix on its coefficients
+  n = 48
+  B = [(k == 1 ? sqrt(1 / n) : sqrt(2 / n)) * cos(pi * (2j - 1) * (k - 1) / (2n)) for j in 1:n, k in 1:n]
+  @test B' * B ≈ [j == k for j in 1:n, k in 1:n]
+  SB = S * B
+  @test_throws DimensionMismatch DataTerm(A=SB[:, 1:40], b=u[:, 1], basis=B)
+  inbasis = Blocks(:frame, L) do f, ctx
+    DataTerm(A=SB, b=u[:, f], basis=B)
+  end
+  plain = Blocks(:frame, L) do f, ctx
+    DataTerm(A=S, b=u[:, f])
+  end
+  solveit(blocks) = Tomograph.solve(LinearInverseProblem(xdom, blocks; penalties=[Penalty(L2(1e-3))], ctx),
+                                    CGNRSpec(; iterations=50); ctx, eltype=Float64)
+  img = solveit(inbasis)
+  # what RegularizedLeastSquares gives for the coefficients, mapped to the image
+  c = solve!(CGNR(SB; reg=TransformedRegularization(L2Regularization(1e-3), B), iterations=50), u[:, 2])
+  @test vec(parent(img)[:, :, :, :, 2]) ≈ B * c
+  # with an orthogonal basis the same image as without (equal in exact arithmetic; the CG iterates round differently)
+  @test parent(img) ≈ parent(solveit(plain)) rtol = 1e-3
+end

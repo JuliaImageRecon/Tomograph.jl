@@ -19,7 +19,7 @@ The storage type the parts of a block are built for.
 storage(ctx::Context) = ctx.storage
 
 """
-    DataTerm(; A=nothing, AHA=nothing, b=nothing, AHb=nothing)
+    DataTerm(; A=nothing, AHA=nothing, b=nothing, AHb=nothing, basis=nothing)
 
 The data term `||A x - b||^2` of one block: the forward operator `A` and/or its normal operator
 `AHA = A^H A`, and the data `b` or its back projection `AHb = A^H b`. The operators are opaque: any
@@ -28,23 +28,33 @@ problem's domain without the independent axes; `b` is in the row order of `A`.
 
 What must be given depends on the solver: a solver that needs `A` (Kaczmarz) needs `A` and `b`; a
 solver on the normal equations (CGNR) accepts `AHA` and `AHb` alone.
+
+With `basis = B`, `A` (and `AHA`, `AHb`) work on the coefficients `c` of the block's image in the
+basis `B`: the image is `x = B c`. Penalties stay on the image; Tomograph maps them through `B`, solves
+for `c` and returns `B c`. The backend may require an orthogonal `B` (RegularizedLeastSquares does).
 """
-struct DataTerm{A,H,B,G}
+struct DataTerm{A,H,B,G,Q}
   A::A
   AHA::H
   b::B
   AHb::G
+  basis::Q
 end
 
-function DataTerm(; A=nothing, AHA=nothing, b=nothing, AHb=nothing)
+function DataTerm(; A=nothing, AHA=nothing, b=nothing, AHb=nothing, basis=nothing)
   (A === nothing && AHA === nothing) && throw(ArgumentError("a data term needs A or AHA"))
   (b === nothing && AHb === nothing) && throw(ArgumentError("a data term needs b or AHb"))
   (A === nothing && b !== nothing) && throw(ArgumentError("b without A: give AHb = A^H b instead"))
-  DataTerm(A, AHA, b, AHb)
+  if basis !== nothing
+    n = A !== nothing ? size(A, 2) : size(AHA, 2)
+    n == size(basis, 2) ||
+      throw(DimensionMismatch("A works on $n coefficients, the basis has $(size(basis, 2))"))
+  end
+  DataTerm(A, AHA, b, AHb, basis)
 end
 
-# the number of unknowns of a block
-unknowns(t::DataTerm) = t.A !== nothing ? size(t.A, 2) : size(t.AHA, 2)
+# the number of image values of a block
+unknowns(t::DataTerm) = t.basis !== nothing ? size(t.basis, 1) : t.A !== nothing ? size(t.A, 2) : size(t.AHA, 2)
 
 # --- The blocks along one axis ------------------------------------------------------------------
 

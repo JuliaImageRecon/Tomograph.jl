@@ -40,8 +40,9 @@ end
 
 function solveblocks!(img, p, spec, t::DataTerm, i::NamedTuple, ctx)
   needsA(spec) && t.A === nothing && throw(ArgumentError("$(nameof(typeof(spec))) needs the forward operator A"))
-  reg = map(translate, collect(p.penalties))
-  opts = (; reg, normalizeReg=RegularizedLeastSquares.NoNormalization(), rlsoptions(spec)...)
+  # without penalties the backend's default applies (no regularization)
+  regs = isempty(p.penalties) ? (;) : (; reg=map(q -> inbasis(translate(q), t.basis), collect(p.penalties)))
+  opts = (; regs..., normalizeReg=RegularizedLeastSquares.NoNormalization(), rlsoptions(spec)...)
   # with b: A is needed for A^H b; with AHb alone: the backend runs on the normal equations
   if t.AHb !== nothing
     solver = rlssolver(spec)(nothing; AHA=something(t.AHA, t.A === nothing ? nothing : t.A' * t.A), opts...)
@@ -51,8 +52,12 @@ function solveblocks!(img, p, spec, t::DataTerm, i::NamedTuple, ctx)
     data = t.b
   end
   x = RegularizedLeastSquares.solve!(solver, data)
-  writeblock!(img, p.xdomain, i, x)
+  writeblock!(img, p.xdomain, i, t.basis === nothing ? x : t.basis * x)
 end
+
+# a penalty on the image x = B c as a term on the coefficients c
+inbasis(reg, ::Nothing) = reg
+inbasis(reg, B) = RegularizedLeastSquares.TransformedRegularization(reg, B)
 
 # writes the flat solution of one block into the image: the axes not in i, in domain order
 function writeblock!(img, xdomain, i::NamedTuple, x::AbstractVector)

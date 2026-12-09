@@ -52,6 +52,6 @@ function LinearInverseProblem(xdomain::ImageDomain, blocks::Union{Blocks,DataTer
   rest = filter(n -> !haskey(ind, n), names)
   nx = prod(map(n -> size(xdomain, dimnum(xdomain, n)), rest); init=1)
   m = unknowns(firstterm(blocks, ctx))
-  m == nx || throw(DimensionMismatch("a block has $m unknowns, the domain without $(join(keys(ind), ", ")) has $nx"))
+  m == nx || throw(DimensionMismatch("a block has $m image values, the domain without $(join(keys(ind), ", ")) has $nx"))
   LinearInverseProblem(xdomain, blocks, Tuple(penalties))
 end
