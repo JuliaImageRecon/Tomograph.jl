@@ -16,5 +16,6 @@ import RegularizedLeastSquares
 include("blocks.jl")
 include("problems.jl")
 include("solve.jl")
+include("macros.jl")
 
 end
