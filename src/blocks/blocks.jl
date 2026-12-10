@@ -1,60 +1,5 @@
-# Blocks: a problem split along independent axes. Each block has a data term; the operators in it
-# are opaque to Tomograph, which only checks sizes and hands them to the backend.
-
-"""
-    Context(storage)
-
-What the parts of one block are built for: the storage type (`Vector{Float32}`, a GPU array type),
-later the device.
-"""
-struct Context{S}
-  storage::Type{S}
-end
-
-"""
-    storage(ctx)
-
-The storage type the parts of a block are built for.
-"""
-storage(ctx::Context) = ctx.storage
-
-"""
-    DataTerm(; A=nothing, AHA=nothing, b=nothing, AHb=nothing, basis=nothing)
-
-The data term `||A x - b||^2` of one block: the forward operator `A` and/or its normal operator
-`AHA = A^H A`, and the data `b` or its back projection `AHb = A^H b`. The operators are opaque: any
-type the backend accepts. The unknown of the block is a flat vector in the memory order of the
-problem's domain without the independent axes; `b` is in the row order of `A`.
-
-What must be given depends on the solver: a solver that needs `A` (Kaczmarz) needs `A` and `b`; a
-solver on the normal equations (CGNR) accepts `AHA` and `AHb` alone.
-
-With `basis = B`, `A` (and `AHA`, `AHb`) work on the coefficients `c` of the block's image in the
-basis `B`: the image is `x = B c`. Penalties stay on the image; Tomograph maps them through `B`, solves
-for `c` and returns `B c`. The backend may require an orthogonal `B` (RegularizedLeastSquares does).
-"""
-struct DataTerm{A,H,B,G,Q}
-  A::A
-  AHA::H
-  b::B
-  AHb::G
-  basis::Q
-end
-
-function DataTerm(; A=nothing, AHA=nothing, b=nothing, AHb=nothing, basis=nothing)
-  (A === nothing && AHA === nothing) && throw(ArgumentError("a data term needs A or AHA"))
-  (b === nothing && AHb === nothing) && throw(ArgumentError("a data term needs b or AHb"))
-  (A === nothing && b !== nothing) && throw(ArgumentError("b without A: give AHb = A^H b instead"))
-  if basis !== nothing
-    n = A !== nothing ? size(A, 2) : size(AHA, 2)
-    n == size(basis, 2) ||
-      throw(DimensionMismatch("A works on $n coefficients, the basis has $(size(basis, 2))"))
-  end
-  DataTerm(A, AHA, b, AHb, basis)
-end
-
-# the number of image values of a block
-unknowns(t::DataTerm) = t.basis !== nothing ? size(t.basis, 1) : t.A !== nothing ? size(t.A, 2) : size(t.AHA, 2)
+# Blocks: a problem split along independent axes. The leaves are the problems of single blocks
+# (for linear problems a DataTerm); anything that is not Blocks is a leaf.
 
 # --- The blocks along one axis ------------------------------------------------------------------
 
@@ -118,14 +63,14 @@ xname(::Blocks{X}) where {X} = X
 bname(::Blocks{X,B}) where {X,B} = B
 blocklength(b::Blocks) = blocklength(b.blocks)
 
-# the axes and the first data term known without calling a block function: shared and indexed
-# blocks are looked into, built blocks are not
-knownaxes(t::DataTerm) = NamedTuple()
+# the axes and the first leaf known without calling a block function: shared and indexed blocks
+# are looked into, built blocks are not
+knownaxes(leaf) = NamedTuple()
 function knownaxes(b::Blocks)
   ax = NamedTuple{(xname(b),)}((blocklength(b),))
   b.blocks isa BuiltBlocks ? ax : merge(ax, knownaxes(firstpart(b.blocks)))
 end
-knownterm(t::DataTerm) = t
+knownterm(leaf) = leaf
 knownterm(b::Blocks) = b.blocks isa BuiltBlocks ? nothing : knownterm(firstpart(b.blocks))
 firstpart(b::SharedBlocks) = b.part
 firstpart(b::IndexedBlocks) = first(b.parts)
@@ -137,19 +82,9 @@ The independent axes of a split problem as a `NamedTuple` from the name in the u
 number of blocks, from the outside in. Built blocks are built once for the first index; for
 inspection, the solve does not use it.
 """
-independentaxes(t::DataTerm, ctx::Context) = NamedTuple()
+independentaxes(leaf, ctx::Context) = NamedTuple()
 independentaxes(b::Blocks, ctx::Context) =
   merge(NamedTuple{(xname(b),)}((blocklength(b),)), independentaxes(block(b.blocks, 1, ctx), ctx))
-
-function Base.show(io::IO, t::DataTerm)
-  parts = String[]
-  t.A === nothing || push!(parts, "A: $(join(size(t.A), "\u00d7"))")
-  t.AHA === nothing || push!(parts, "AHA: $(join(size(t.AHA), "\u00d7"))")
-  t.b === nothing || push!(parts, "b: $(length(t.b))")
-  t.AHb === nothing || push!(parts, "AHb: $(length(t.AHb))")
-  t.basis === nothing || push!(parts, "basis: $(join(size(t.basis), "\u00d7"))")
-  print(io, "DataTerm(", join(parts, ", "), ")")
-end
 
 function Base.show(io::IO, b::Blocks)
   name = xname(b) == bname(b) ? repr(xname(b)) : "$(repr(xname(b))) => $(repr(bname(b)))"

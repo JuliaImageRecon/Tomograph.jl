@@ -1,5 +1,5 @@
 @testitem "L1 of a transform with FISTA" tags = [:penalties] begin
-  using Tomograms, RegularizedLeastSquares
+  using Tomograms, RegularizedLeastSquares, Random
   using Tomograph: Context, DataTerm, LinearInverseProblem, Penalty, L1, L2, PositiveProjection, CGNRSpec,
                    KaczmarzSpec, FISTASpec
   n = 16
@@ -8,12 +8,17 @@
   xdom = ImageDomain(GridGeometry((n,)))
   ctx = Context(Vector{Float64})
   prob = LinearInverseProblem(xdom, DataTerm(A=A, b=b); penalties=[Penalty(L1(1e-2); transform=W)])
+  # FISTA takes its step size from a power iteration with a random start: the same seed gives the
+  # same step, so the solutions agree up to rounding
+  Random.seed!(1)
   img = Tomograph.solve(prob, FISTASpec(; iterations=100); ctx, eltype=Float64)
+  Random.seed!(1)
   x = solve!(FISTA(A; reg=TransformedRegularization(L1Regularization(1e-2), W), iterations=100), b)
-  @test vec(parent(img)) ≈ x rtol = 1e-6       # the step size comes from a power iteration
+  @test vec(parent(img)) ≈ x rtol = 1e-10
   # from the normal equations alone
   normal = LinearInverseProblem(xdom, DataTerm(AHA=A' * A, AHb=A' * b); penalties=[Penalty(L1(1e-2); transform=W)])
-  @test parent(Tomograph.solve(normal, FISTASpec(; iterations=100); ctx, eltype=Float64)) ≈ parent(img) rtol = 1e-6
+  Random.seed!(1)
+  @test parent(Tomograph.solve(normal, FISTASpec(; iterations=100); ctx, eltype=Float64)) ≈ parent(img) rtol = 1e-10
   # with a projection
   pos = LinearInverseProblem(xdom, DataTerm(A=A, b=b); penalties=[Penalty(L1(1e-2))], constraints=[PositiveProjection()])
   @test all(>=(0), parent(Tomograph.solve(pos, FISTASpec(); ctx, eltype=Float64)))

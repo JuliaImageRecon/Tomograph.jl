@@ -1,0 +1,156 @@
+# Linear inverse problems: data terms, the problem, and the solve of one block through a backend
+
+"""
+    DataTerm(; A=nothing, AHA=nothing, b=nothing, AHb=nothing, basis=nothing)
+
+The data term `||A x - b||^2` of one block: the forward operator `A` and/or its normal operator
+`AHA = A^H A`, and the data `b` or its back projection `AHb = A^H b`. The operators are opaque: any
+type the backend accepts. The unknown of the block is a flat vector in the memory order of the
+problem's domain without the independent axes; `b` is in the row order of `A`.
+
+What must be given depends on the solver: a solver that needs `A` (Kaczmarz) needs `A` and `b`; a
+solver on the normal equations (CGNR) accepts `AHA` and `AHb` alone.
+
+With `basis = B`, `A` (and `AHA`, `AHb`) work on the coefficients `c` of the block's image in the
+basis `B`: the image is `x = B c`. Penalties stay on the image; Tomograph maps them through `B`, solves
+for `c` and returns `B c`. The backend may require an orthogonal `B` (RegularizedLeastSquares does).
+"""
+struct DataTerm{A,H,B,G,Q}
+  A::A
+  AHA::H
+  b::B
+  AHb::G
+  basis::Q
+end
+
+function DataTerm(; A=nothing, AHA=nothing, b=nothing, AHb=nothing, basis=nothing)
+  (A === nothing && AHA === nothing) && throw(ArgumentError("a data term needs A or AHA"))
+  (b === nothing && AHb === nothing) && throw(ArgumentError("a data term needs b or AHb"))
+  (A === nothing && b !== nothing) && throw(ArgumentError("b without A: give AHb = A^H b instead"))
+  if basis !== nothing
+    n = A !== nothing ? size(A, 2) : size(AHA, 2)
+    n == size(basis, 2) ||
+      throw(DimensionMismatch("A works on $n coefficients, the basis has $(size(basis, 2))"))
+  end
+  DataTerm(A, AHA, b, AHb, basis)
+end
+
+# the number of image values of a block
+unknowns(t::DataTerm) = t.basis !== nothing ? size(t.basis, 1) : t.A !== nothing ? size(t.A, 2) : size(t.AHA, 2)
+
+function Base.show(io::IO, t::DataTerm)
+  parts = String[]
+  t.A === nothing || push!(parts, "A: $(join(size(t.A), "\u00d7"))")
+  t.AHA === nothing || push!(parts, "AHA: $(join(size(t.AHA), "\u00d7"))")
+  t.b === nothing || push!(parts, "b: $(length(t.b))")
+  t.AHb === nothing || push!(parts, "AHb: $(length(t.AHb))")
+  t.basis === nothing || push!(parts, "basis: $(join(size(t.basis), "\u00d7"))")
+  print(io, "DataTerm(", join(parts, ", "), ")")
+end
+
+"""
+    LinearInverseProblem(xdomain, blocks; penalties=(), constraints=())
+
+The problem on the domain `xdomain` of the unknown: `blocks` is a [`DataTerm`](@ref), or
+[`Blocks`](@ref) along independent axes with a data term per block. Each block `i` solves
+`min ||A_i x_i - b_i||^2 + penalties(x_i)` subject to the constraints; penalties and constraints
+are the same for all blocks.
+
+`xdomain` is a domain (`Tomograms.AbstractDomain`, usually an `ImageDomain`) or a
+[`JointDomain`](@ref) of several parts; the independent axes must be in every part. The unknown of
+a block has the axes that are not independent, in the memory order of the domain; a modality whose
+operators expect another order gives the domain in that order and permutes the result.
+
+Penalties are [`Penalty`](@ref) terms, constraints [`RealProjection`](@ref) or
+[`PositiveProjection`](@ref); both lists also take terms of the backend (a RegularizedLeastSquares
+regularization), which are passed through. [`OnPart`](@ref) restricts any of them to parts.
+
+Building the problem calls no block function: it checks what is known without, the axes of shared
+and indexed blocks and of the outermost built ones; the rest is checked block by block in
+[`solve`](@ref).
+"""
+struct LinearInverseProblem{X,B,P<:Tuple,C<:Tuple} <: AbstractInverseProblem
+  xdomain::X
+  blocks::B
+  penalties::P
+  constraints::C
+end
+
+function LinearInverseProblem(xdomain::Union{AbstractDomain,JointDomain}, blocks::Union{Blocks,DataTerm};
+                              penalties=(), constraints=())
+  ind = knownaxes(blocks)
+  for (a, n) in pairs(ind)
+    checkaxis(xdomain, a, n)
+  end
+  t = knownterm(blocks)
+  t === nothing || checkterm(t, xdomain, ind, "a block")
+  penalties, constraints = Tuple(penalties), Tuple(constraints)
+  foreach(q -> checkterm(q, Penalty, "penalty", xdomain), penalties)
+  foreach(q -> checkterm(q, AbstractConstraint, "constraint", xdomain), constraints)
+  LinearInverseProblem(xdomain, blocks, penalties, constraints)
+end
+
+# the data term of a block against the unknown without the independent axes ind
+function checkterm(t::DataTerm, xdomain, ind, which)
+  nx = sum(blockvalues(partsof(xdomain), keys(ind)))
+  m = unknowns(t)
+  m == nx || throw(DimensionMismatch("$which: the data term has $m image values, the unknown without $(join(keys(ind), ", ")) has $nx"))
+end
+
+function Base.show(io::IO, p::LinearInverseProblem)
+  print(io, "LinearInverseProblem(", describe(p.xdomain), ", ", p.blocks, ")")
+end
+
+function Base.show(io::IO, ::MIME"text/plain", p::LinearInverseProblem)
+  println(io, "LinearInverseProblem")
+  println(io, "  unknown:     ", describe(p.xdomain))
+  print(io, "  data:        ", p.blocks)
+  isempty(p.penalties) || print(io, "\n  penalties:   ", join(map(repr, p.penalties), ", "))
+  isempty(p.constraints) || print(io, "\n  constraints: ", join(map(repr, p.constraints), ", "))
+end
+
+# --- Solving one block --------------------------------------------------------------------------
+
+"""
+    AbstractLinearSolverSpec
+
+A solver for linear problems with its options. A backend defines an abstract subtype with one
+concrete spec per solver, and implements [`check`](@ref), [`init`](@ref) and [`solve!`](@ref).
+"""
+abstract type AbstractLinearSolverSpec end
+
+"""
+    BlockProblem(term, penalties, constraints, ranges)
+
+The linear problem of one block, as a backend receives it in [`init`](@ref): the
+[`DataTerm`](@ref), the penalties and constraints of the problem, and the range of every part of
+the unknown in the block's flat vector (a `NamedTuple`, `(unknown = 1:n,)` for a single domain).
+"""
+struct BlockProblem{T<:DataTerm,P<:Tuple,C<:Tuple,R<:NamedTuple}
+  term::T
+  penalties::P
+  constraints::C
+  ranges::R
+end
+
+# the number of values of the block's unknown
+unknowns(bp::BlockProblem) = last(last(Tuple(bp.ranges)))
+
+function solveleaf!(out, p::LinearInverseProblem, spec::AbstractLinearSolverSpec, t::DataTerm, i::NamedTuple,
+                    ctx::Context)
+  checkterm(t, p.xdomain, i, "block $i")
+  parts = partsof(p.xdomain)
+  bp = BlockProblem(t, p.penalties, p.constraints, partranges(blockvalues(parts, keys(i))))
+  x = solve!(init(bp, spec; ctx))
+  x = t.basis === nothing ? x : t.basis * x
+  n = unknowns(bp)
+  length(x) == n || throw(DimensionMismatch("block $i: the solution has $(length(x)) values, the unknown $n"))
+  for (k, r) in pairs(bp.ranges)
+    writeblock!(out[k], parts[k], i, view(x, r))
+  end
+  out
+end
+solveleaf!(out, p::LinearInverseProblem, spec, leaf, i::NamedTuple, ctx::Context) =
+  throw(ArgumentError("block $i: a linear problem needs a DataTerm per block, got $(typeof(leaf))"))
+
+include("regls/regls.jl")
