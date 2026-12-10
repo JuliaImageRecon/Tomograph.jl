@@ -4,6 +4,7 @@
 module RegLS
 
 import RegularizedLeastSquares, Tomograms
+const RLS = RegularizedLeastSquares
 using ..Tomograph: Context, storage, BlockProblem, LinearInverseProblem, AbstractLinearSolverSpec, AbstractPenalty,
                    Transformed, OnPart, L2, L1, TV, L21, Nuclear, LLR, PlugAndPlay, RealProjection, PositiveProjection,
                    Projection
@@ -21,10 +22,11 @@ the same default; the RegularizedLeastSquares docstring of the solver explains i
 abstract type RegLSSpec <: AbstractLinearSolverSpec end
 
 # terms of RegularizedLeastSquares, passed through untranslated
-isbackendterm(::RegularizedLeastSquares.AbstractRegularization) = true
+isbackendterm(::RLS.AbstractRegularization) = true
 
-include("problem.jl")
-include("solve.jl")
+include("specs.jl")
+include("terms.jl")
+include("solvers.jl")
 
 end
 
