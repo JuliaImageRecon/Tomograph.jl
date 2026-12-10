@@ -129,4 +129,8 @@ end
   built = LinearInverseProblem(xdom, Blocks((f, ctx) -> term, :frame, L))
   @test occursin("unless the block function of frame splits further", text(built))
   @test !occursin("data term", text(built))
+  @test repr(shared) ==
+    "LinearInverseProblem(4\u00d73\u00d72\u00d72\u00d75 on (x, y, z, contrast, frame); blocks frame (5, repetition in the data))"
+  @test repr(LinearInverseProblem(xdom[frame=1], term)) ==
+    "LinearInverseProblem(4\u00d73\u00d72\u00d72 on (x, y, z, contrast); DataTerm(A 60\u00d748, b 60))"
 end

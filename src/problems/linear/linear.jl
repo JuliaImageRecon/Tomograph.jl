@@ -110,7 +110,8 @@ function checkblock(t::DataTerm, xdomain, ind, which)
 end
 
 function Base.show(io::IO, p::LinearInverseProblem)
-  print(io, "LinearInverseProblem(", describe(p.xdomain), ", ", p.blocks, ")")
+  print(io, "LinearInverseProblem(", describe(p.xdomain), "; ",
+        p.blocks isa Blocks ? "blocks $(axesline(p.blocks))" : p.blocks, ")")
 end
 
 function Base.show(io::IO, ::MIME"text/plain", p::LinearInverseProblem)
