@@ -1,11 +1,10 @@
 # # Reconstruct a Stack of Slices
 #
-# A volume scanned slice by slice is reconstructed slice by slice: the slices do not depend on
-# each other. This tutorial reconstructs four slices of a 3D phantom as four independent blocks of
-# one problem, and gets back one 3D `Tomogram`. [Independent and Coupled Values](@ref) explains
-# when values are independent.
+# If a volume is scanned slice by slice, each slice can be reconstructed on its own. Here we
+# reconstruct four slices of a 3D phantom as four independent blocks of one problem and get back
+# one 3D `Tomogram`. [Independent and Coupled Values](@ref) explains when values are independent.
 
-using Tomograph, Tomograms, CTOperators, LinearOperatorCollection
+using Tomograph, Tomograms, CTOperators, LinearOperatorCollection, LinearAlgebra
 using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec
 using Tomograms: axiscoords
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
@@ -16,88 +15,101 @@ nothing #hide
 
 # ## The volume and its scan
 #
-# The volume has 128 × 128 pixels of 1 mm in four slices 8 mm apart. Every slice is scanned with
-# the same parallel-beam geometry, as in [Getting Started](@ref); `scan_slice` simulates the
-# sinogram of slice `z`.
+# The volume has 128 × 128 pixels of 1 mm in four slices 4 mm apart. `volume_phantom` is a helper
+# of these docs (in `docs/utils/data.jl`) that samples the 3D Shepp-Logan phantom of
+# ImagePhantoms.jl on a grid. Every slice is scanned as in [Getting Started](@ref): parallel rays
+# from 180 directions (*views*) onto a detector row of 192 cells. `slice` is the 2D grid of one
+# slice, with the same pixels as `volume`, and `scan_slice(z)` simulates the noisy sinogram of
+# slice `z`.
 
 n, nz = 128, 4
-volume = GridGeometry((n, n, nz); spacing=(1.0, 1.0, 8.0), center=(0, 0, 0))
+volume = GridGeometry((n, n, nz); spacing=(1.0, 1.0, 4.0), center=(0, 0, 0))
 truth = Float32.(volume_phantom(volume))
 slice = GridGeometry((n, n); center=(0, 0))
-scan = parallel_beam(; angles=range(0, pi, 181)[1:180], nu=192, nv=1, du=1.0)
-A = JosephProjector(slice, scan)
-N = normalOperator(A)
-function scan_slice(z)
+angles = range(0, pi, 181)[1:180]
+A = JosephProjector(slice, parallel_beam(; angles, nu=192, nv=1, du=1.0))
+function scan_slice(A, z)
   b = A * truth[:, :, z]
   b .+ 0.01f0 * maximum(b) .* randn(Float32, size(b))
 end
-data = [scan_slice(z) for z in 1:nz]
+data = [scan_slice(A, z) for z in 1:nz]
 images_figure(["z = $(axiscoords(volume, 3)[z]) mm" => truth[:, :, z] for z in 1:nz]; colorrange=(0, 0.4), px=200) #hide
 
 # ## Blocks along z
 #
 # The domain of the unknown is the 3D grid, with its dimensions named `x`, `y` and `z`.
-# [`Blocks`](@ref Tomograph.Blocks) split the problem along it: block `z` has the slice's own data
-# term. The function receives the index of the block and a context; the operator is the same for
-# all slices, so it is built once, outside.
+# [`Blocks`](@ref Tomograph.Blocks) split the problem along `z`. The function gives the data term
+# of block `z`. It receives the number of the block and a context, which says what array type to
+# build for and which this example doesn't need (see [Run on the GPU](@ref)). The operator is the
+# same for all slices, so we build it once, outside the function.
 
 xdomain = ImageDomain(volume; axes=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3)))
+N = normalOperator(A)
 blocks = Blocks(:z, nz) do z, ctx
   DataTerm(A=A, AHA=N, b=vec(data[z]))
 end
 problem = LinearInverseProblem(xdomain, blocks; penalties=[Penalty(L2(1.0))])
 
-# Each block solves its own problem `min ‖A x_z − b_z‖² + λ ‖x_z‖²` for the values of its slice.
-# The solution of each block is written into its slice of one image:
+# Each block solves `min ‖A x_z − b_z‖² + λ ‖x_z‖²` for the values of its slice, and its solution is
+# written into its slice of the result:
 
 ctx = Context(Vector{Float32})
 reco = Tomograph.solve(problem, CGNRSpec(; iterations=30); ctx, eltype=Float32)
-summary(reco)
+summary(reco), norm(parent(reco) - truth) / norm(truth)
 
 #-
 
 images_figure(permutedims(hcat(["truth, slice $z" => truth[:, :, z] for z in 1:nz], #hide
                                ["slice $z" => parent(reco)[:, :, z] for z in 1:nz])); colorrange=(0, 0.4), px=200) #hide
 
-# The result is one `Tomogram` of the whole volume: its grid places the slices at their heights.
+# The number after the summary is the relative error of the whole volume. The result is a single
+# 3D `Tomogram`, and its z coordinates are the slice positions:
 
 axiscoords(geometry(reco), 3)
 
-# ## Blocks with an operator per block
+# Sharing `N` between the blocks is fine here, because the blocks run one after another. A normal
+# operator keeps a buffer, so blocks that run in parallel need one each; [Reconstruct in
+# Parallel](@ref) shows how.
 #
-# When the scan differs from slice to slice, each block builds its own operator. Here every second
-# slice is scanned with half the views; the operator is built inside the block function, once per
-# slice:
+# ## An operator per block
+#
+# If the scan differs from slice to slice, each block builds its own operator. Here every second
+# slice is scanned with half the views. The operator is built inside the block function, once per
+# slice, and the data are as noisy as before:
 
-views(z) = isodd(z) ? range(0, pi, 181)[1:180] : range(0, pi, 91)[1:90]
+views(z) = isodd(z) ? angles : range(0, pi, 91)[1:90]
 blocks = Blocks(:z, nz) do z, ctx
   Az = JosephProjector(slice, parallel_beam(; angles=views(z), nu=192, nv=1, du=1.0))
-  DataTerm(A=Az, AHA=normalOperator(Az), b=vec(Az * truth[:, :, z]))
+  DataTerm(A=Az, AHA=normalOperator(Az), b=vec(scan_slice(Az, z)))
 end
-reco = Tomograph.solve(LinearInverseProblem(xdomain, blocks; penalties=[Penalty(L2(1.0))]), CGNRSpec(; iterations=30);
-                        ctx, eltype=Float32)
+perblock = LinearInverseProblem(xdomain, blocks; penalties=[Penalty(L2(1.0))])
+reco = Tomograph.solve(perblock, CGNRSpec(; iterations=30); ctx, eltype=Float32)
 images_figure(["slice $z, $(length(views(z))) views" => parent(reco)[:, :, z] for z in 1:nz]; colorrange=(0, 0.4), px=200) #hide
 
+# The slices with 90 views are noisier and show faint streaks.
+#
 # ## The whole stack as one operator
 #
-# Blocks are a choice, not a requirement of Tomograph. CTOperators also projects the whole volume
-# at once: a detector with four rows 8 mm apart sees one slice per row, because parallel rays never
-# cross from one slice into the next. With this operator the problem has a single data term, and
-# all slices are solved together in one solver run.
+# Blocks are optional. CTOperators can also project the whole volume at once: a detector with four
+# rows 4 mm apart sees one slice per row, because parallel rays stay within their slice. With this
+# operator the problem has a single data term, and the solver handles all slices together.
 
-scan3d = parallel_beam(; angles=range(0, pi, 181)[1:180], nu=192, nv=nz, du=1.0, dv=8.0)
+scan3d = parallel_beam(; angles, nu=192, nv=nz, du=1.0, dv=4.0)
 A3 = JosephProjector(volume, scan3d)
 b3 = A3 * truth
 b3 .+= 0.01f0 * maximum(b3) .* randn(Float32, size(b3))
 whole = LinearInverseProblem(xdomain, DataTerm(A=A3, AHA=normalOperator(A3), b=vec(b3));
                              penalties=[Penalty(L2(1.0))])
 reco3 = Tomograph.solve(whole, CGNRSpec(; iterations=30); ctx, eltype=Float32)
+norm(parent(reco3) - truth) / norm(truth)
+
+#-
+
 images_figure(["slice $z, one operator" => parent(reco3)[:, :, z] for z in 1:nz]; colorrange=(0, 0.4), px=200) #hide
 
-# The images are the same quality. The difference is in how the work is organized: blocks solve
-# small problems one at a time and can run in parallel ([Reconstruct in Parallel](@ref)), and each
-# stops after its own iterations; one operator keeps the whole volume in memory and lets the
-# solver treat it as one problem. For a cone-beam scan, where rays do cross slices, only the
-# second is correct.
+# Both ways give similar errors. Blocks solve one small problem at a time and can run in parallel.
+# One operator solves the whole volume at once and needs memory for all of it. In a cone-beam
+# scan the rays are tilted, so a ray passes through several slices; then only the single operator
+# is correct.
 #
-# [Reconstruct a Time Series](@ref) splits along time instead, and writes the blocks as a loop.
+# [Reconstruct a Time Series](@ref) splits a problem along time and writes the blocks as a loop.

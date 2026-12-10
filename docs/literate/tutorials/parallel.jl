@@ -2,9 +2,9 @@
 #
 # Independent blocks don't depend on each other, so they can be solved at the same time. By
 # default [`solve`](@ref Tomograph.solve) solves them one after another. An *executor* changes
-# that: `Threaded` solves the blocks of the axes you name on several threads. This tutorial
-# reconstructs a time series both ways, shows what may and may not be shared between threads,
-# and when threads help.
+# this: [`Threaded`](@ref Tomograph.Threaded) solves the blocks of the axes you name on several
+# threads. We reconstruct a time series both ways and look at what threads may share and when
+# they help.
 
 using Tomograph, Tomograms, LinearOperatorCollection, FFTW
 using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec, Serial, Threaded
@@ -15,27 +15,31 @@ Random.seed!(6)
 nothing #hide
 
 # `Threaded` uses [OhMyThreads.jl](https://github.com/JuliaFolds2/OhMyThreads.jl) and the threads
-# Julia was started with, for example with `julia --threads=4`; `Threads.nthreads()` tells how
-# many there are. With one thread, `Threaded` runs the blocks one after another.
+# Julia was started with, for example with `julia --threads=4`. With one thread, `Threaded` runs
+# the blocks one after another. The number of threads this page was built with:
+
+Threads.nthreads()
 
 # ## The problem
 #
 # Forty-eight frames of a slice in which a lesion takes up a contrast agent, as in [Reconstruct a
-# Time Series](@ref). Each frame is sampled at a random 40 % of its Fourier coefficients, like an
-# undersampled Cartesian MRI scan. The block function builds the operator of its frame from the
-# frame's own sampling pattern.
+# Time Series](@ref), four frames per second. Each frame samples the center of its Fourier space
+# fully and a random 40 % of the rest, on the grid of the FFT. The block function builds the
+# operator of its frame from the frame's own sampling pattern.
 
 n, nt = 128, 48
 grid = GridGeometry((n, n); spacing=(2.0, 2.0), center=(0, 0))
 frames = [ComplexF64.(dynamic_phantom(GridGeometry((n, n); center=(0, 0)), t / 4)) for t in 0:nt-1]
-patterns = [findall(vec(rand(n, n) .< 0.4)) for t in 1:nt]
+center(i, j) = hypot(i - (n ÷ 2 + 1), j - (n ÷ 2 + 1)) < n ÷ 8
+patterns = [findall(vec([center(i, j) || rand() < 0.4 for i in 1:n, j in 1:n])) for t in 1:nt]
 encoding(t) = SamplingOp(ComplexF64; pattern=patterns[t], shape=(n, n)) * FFTOp(ComplexF64; shape=(n, n))
 data = [encoding(t) * vec(frames[t]) for t in 1:nt]
 
 blocks = Blocks(:time, nt) do t, ctx
   DataTerm(A=encoding(t), b=data[t])
 end
-xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2), time=0.0:0.25:(nt-1)/4))
+times = collect(0.0:0.25:(nt-1)/4)
+xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2), time=NumericAxis(times; unit="s")))
 problem = LinearInverseProblem(xdomain, blocks; penalties=[Penalty(L2(1e-2))])
 spec = CGNRSpec(; iterations=20)
 ctx = Context(Vector{ComplexF64})
@@ -51,16 +55,16 @@ threaded = Tomograph.solve(problem, spec; ctx, executor=Threaded(over=:time))
 parent(serial) ≈ parent(threaded)
 
 # The result is the same. How much faster the threaded run is depends on the machine and on the
-# operators; measure it on yours, for example with `@time`.
+# operators, so measure it on yours, for example with `@time`.
 
 images_figure(["t = $(t / 4) s" => abs.(parent(threaded)[:, :, t + 1]) for t in 0:12:nt-1]; colorrange=(0, 0.8), #hide
               px=180) #hide
 
 # ## What the threads share
 #
-# Naming an axis in `Threaded` is a promise: everything the block functions of that axis use
+# By naming an axis in `Threaded`, you state that everything the block functions of that axis use
 # without building it themselves is safe to use from several threads at once. Tomograph can't
-# check this. It does not know the operators, and it does not copy or lock them.
+# check this. It doesn't know the operators, and it doesn't copy or lock them.
 #
 # In the problem above each block builds its operator, so nothing is shared but the data, which
 # is only read. Many operators are not safe to share, because they keep buffers for their
@@ -87,7 +91,8 @@ images_figure(["t = $(t / 4) s" => abs.(parent(threaded)[:, :, t + 1]) for t in 
 # ## When threads help
 #
 # Threads help when a single block can't keep the processor busy. The FFTs above run on one
-# thread (`FFTW.get_num_threads()` is 1 by default), so the frames gain from running side by side.
+# thread each (FFTW uses one thread unless `FFTW.set_num_threads` says otherwise), so the frames
+# gain from running side by side.
 # The CT projectors of CTOperators.jl already spread one projection over all threads; with them,
 # parallel blocks gain little on a CPU, and on a GPU the work of one block often fills the device.
 # Operators that use threads themselves also compete with the blocks for the same threads: an
@@ -109,8 +114,8 @@ parent(greedy) ≈ parent(serial)
 #
 # ## Errors
 #
-# If a block fails, the remaining blocks are not started, and `solve` throws the error of the
-# failed block, as it would without threads:
+# If a block fails, no further blocks are started. Blocks that are already running finish, and
+# then `solve` throws the error of the failed block, as it would without threads:
 
 broken = Blocks(:time, nt) do t, ctx
   t == 5 && error("the data of frame 5 is missing")

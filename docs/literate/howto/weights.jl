@@ -1,15 +1,17 @@
 # # Weight the Data
 #
-# Not all measured values are equally reliable. Some views of a CT scan are noisier than others,
-# MRI samples near the center of k-space are denser than at the edge, and MPI frequencies have
-# different signal-to-noise ratios. Weighted least squares gives each value a weight `w_i`:
+# Some measured values are more reliable than others. Some views of a CT scan are noisier than
+# others, and MPI frequencies have different signal-to-noise ratios. Weighted least squares gives
+# each value a weight `w_i`:
 #
 # ```math
 # \min_x \; \sum_i w_i^2 \, |(A x)_i - b_i|^2 + \text{penalties}(x) .
 # ```
 #
 # Tomograph has no weights of its own. Weights are part of the operator and the data, and so are
-# chosen by the package that builds them. This page shows how to build both with
+# chosen by the package that builds them. The same mechanism serves weights that don't come from
+# noise, such as the density compensation of non-Cartesian MRI, which evens out samples that lie
+# closer together near the center of k-space. Here we build a weighted operator and data with
 # [LinearOperatorCollection.jl](https://github.com/JuliaImageRecon/LinearOperatorCollection.jl).
 
 using Tomograph, Tomograms, CTOperators, LinearOperatorCollection
@@ -46,14 +48,16 @@ WA = ProdOp(WeightingOp(w), A)
 weighted = DataTerm(A=WA, AHA=normalOperator(WA), b=w .* vec(b))
 nothing #hide
 
-# `normalOperator` of the product is the weighted normal operator `A' W² A`: it projects forward,
-# weights and projects back, without forming `W A` as a matrix. Kaczmarz's method also recognizes
-# the product and scales each row by its weight.
+# `normalOperator` of the product is the weighted normal operator `A' W² A`. It projects forward,
+# weights and projects back, so `W A` is never stored as a matrix. Kaczmarz's method needs the rows
+# of the operator, so for it the package builds the weighted matrix itself, for example
+# `Diagonal(w) * M` for a system matrix `M`.
 #
 # ## Solve
 #
-# The problem is set up as without weights. Because the quiet views keep weight 1, the same
-# penalty weight suits both:
+# The problem is set up as without weights. The weights make `A' W² A` smaller than `A'A`, so the
+# same `λ` is a somewhat stronger penalty in the weighted problem. Because the quiet views keep
+# weight 1, the difference is moderate, and we use the same `λ` for both:
 
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
 ctx = Context(Vector{Float32})
@@ -65,7 +69,7 @@ withweights = Tomograph.solve(LinearInverseProblem(xdomain, weighted; penalties=
 images_figure(["phantom" => Tomogram(truth, grid), "unweighted" => unweighted, "weighted" => withweights]; #hide
               truth=Tomogram(truth, grid), colorrange=(0, 0.4)) #hide
 
-# The weighted reconstruction trusts the quiet views more and is less noisy.
+# The weighted reconstruction relies more on the quiet views and has less noise.
 #
 # ## Where weights belong
 #

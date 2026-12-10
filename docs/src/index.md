@@ -2,71 +2,60 @@
 
 *Inverse problems of tomographic reconstruction, independent of the imaging modality.*
 
-Most tomographic reconstructions solve the same kind of problem: find the image `x` whose
-simulated measurement `A x` comes closest to the measured data `b`, with some penalties that keep
-the image plausible. Tomograph.jl describes such problems and solves them. You tell it on which
-domain the image lies, which parts of the problem are independent of each other, and what the
-operator and the data of each part are. Tomograph hands each part to a solver of
+Most tomographic reconstructions solve the same kind of problem. They look for the image `x`
+whose simulated measurement `A x` comes closest to the measured data `b`, with penalties that keep
+the image plausible. Tomograph.jl sets up and solves such problems. You give it the image grid
+with names for its dimensions (the *domain*), say along which dimensions the problem splits into
+independent *blocks*, such as slices or time frames, and give the operator and data of each
+block. Tomograph solves the blocks with
 [RegularizedLeastSquares.jl](https://github.com/JuliaImageRecon/RegularizedLeastSquares.jl), one
-after the other or in parallel, and returns an image that knows where it lies in space: a
-`Tomogram` of [Tomograms.jl](https://github.com/JuliaImageRecon/Tomograms.jl).
+after another or in parallel, and returns the image together with its grid, as a `Tomogram` of
+[Tomograms.jl](https://github.com/JuliaImageRecon/Tomograms.jl).
 
 ```@example home
-using Tomograph, Tomograms
+using Tomograph, Tomograms, LinearAlgebra
 using Tomograph: Context, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec
 
 # a disc on 32 × 32 pixels of 2 mm, measured by a random operator
 grid = GridGeometry((32, 32); spacing=(2.0, 2.0), center=(0, 0))
-A = randn(800, 32 * 32)
-b = A * vec([hypot(i - 16, j - 16) < 10 for i in 1:32, j in 1:32])
-problem = LinearInverseProblem(ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2))),
-                               DataTerm(A=A, b=b); penalties=[Penalty(L2(1e-3))])
-image = Tomograph.solve(problem, CGNRSpec(; iterations=20); ctx=Context(Vector{Float64}), eltype=Float64)
-summary(image)
+disc = [hypot(i - 16.5, j - 16.5) < 10 ? 1.0 : 0.0 for i in 1:32, j in 1:32]
+A = randn(1200, 32 * 32)
+domain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
+problem = LinearInverseProblem(domain, DataTerm(A=A, b=A * vec(disc)); penalties=[Penalty(L2(1e-3))])
+image = Tomograph.solve(problem, CGNRSpec(; iterations=50); ctx=Context(Vector{Float64}), eltype=Float64)
+summary(image), norm(parent(image) - disc) / norm(disc)
 ```
 
-Tomograph exports no names, so the examples import what they use with `using Tomograph: ...` and
-call `Tomograph.solve`.
+Tomograph exports no names, to stay out of the way of the packages it is used with. The examples
+import what they use with `using Tomograph: ...` and call `Tomograph.solve`.
 
 !!! warning
     Tomograph.jl is a prototype. Its interface may change with any release.
 
 ## What Tomograph does
 
-**Problems on named domains.** The unknown lies on a domain from Tomograms.jl: a grid in
-millimeters whose dimensions have names such as `x`, `y`, `z` and `time`. If the unknown has
-several parts, for example an image and a background, a joint domain holds them together.
+- The unknown lies on a domain from Tomograms.jl: an image grid in millimeters, with named
+  dimensions such as `x`, `y` and `z`, and possibly further dimensions such as `time`. An unknown
+  with several parts, for example an image and a background, lies on a joint domain.
+- Blocks split a problem along independent dimensions. They can be nested like the loops of a
+  reconstruction, and an operator built for an outer block is reused by all of its inner blocks.
+- Penalties, constraints and solvers have names in Tomograph, from `L2` and total variation to
+  ADMM. Tomograph checks that the chosen solver accepts the problem and translates both for the
+  solver. Terms that need the shape of the image get it from the domain. See the
+  [reference](reference/problems.md) for the full list.
+- An executor decides how the blocks run: one after another, or in parallel on several threads.
+- For an image domain, the solution is written into a `Tomogram`.
 
-**Blocks along independent axes.** Slices or time frames that are measured separately can be
-reconstructed separately. Blocks say so, nested like the loops of a reconstruction, and decide
-which operators are built once and which for every block.
-
-**Penalties, constraints and solvers by name.** `L2`, `L1`, total variation, group sparsity,
-low rank, learned denoisers, penalties of a transform of the image, nonnegativity; conjugate
-gradients, Kaczmarz's method, FISTA and its relatives, ADMM, split Bregman, OS-SART and direct
-solvers. Tomograph checks that the solver can handle the problem and translates both into the terms
-of the backend. Terms that need the shape of the image get it from the domain. Terms of the backend
-can also be passed directly.
-
-**Serial or parallel.** An executor decides how the blocks run: one after the other, or the blocks
-of chosen axes on several threads.
-
-**Images as results.** For an image domain, the solution is written into a `Tomogram`.
-
-## What it leaves to others
-
-Reading data, building operators, pre- and post-processing and choosing parameters belong to the
-package of each modality. Tomograph doesn't know what a sinogram, a k-space or a system matrix
-is. It sees operators with a size, and data.
+Reading data, building operators, pre- and post-processing and choosing parameters stay in the
+package of each modality. Tomograph only needs operators and data vectors. It doesn't depend on
+how a modality stores its sinograms, k-space data or system matrices.
 
 ## Installation
 
-Tomograph.jl is not registered yet. Install it from its repository:
-
-```julia
-using Pkg
-Pkg.add(url="https://github.com/JuliaImageRecon/Tomograph.jl")
-```
+Tomograph.jl is not registered yet, and it needs unreleased versions of its dependencies. For now
+it is installed from development checkouts of Tomograph.jl, Tomograms.jl and
+RegularizedLeastSquares.jl (see the `[sources]` section of its `Project.toml`). The examples in
+these docs also use CTOperators.jl, LinearOperatorCollection.jl, ImagePhantoms.jl and CairoMakie.
 
 ## Where to go next
 
@@ -80,8 +69,8 @@ Pkg.add(url="https://github.com/JuliaImageRecon/Tomograph.jl")
 
 ## Related packages
 
-* [Tomograms.jl](https://github.com/JuliaImageRecon/Tomograms.jl): images with their place in
-  space, the domains and results of Tomograph.
+* [Tomograms.jl](https://github.com/JuliaImageRecon/Tomograms.jl): images together with their
+  grid and coordinate system; the domains and results of Tomograph.
 * [RegularizedLeastSquares.jl](https://github.com/JuliaImageRecon/RegularizedLeastSquares.jl):
   the solvers Tomograph uses.
 * [LinearOperatorCollection.jl](https://github.com/JuliaImageRecon/LinearOperatorCollection.jl):

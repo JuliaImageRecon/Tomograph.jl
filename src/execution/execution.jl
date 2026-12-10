@@ -125,9 +125,9 @@ struct Serial <: AbstractExecutor end
 
 Runs the blocks of the axes `over` (a name or a tuple of names) in parallel tasks with
 OhMyThreads.jl, on the threads Julia was started with (`julia --threads=N`). See
-[`parallelaxes`](@ref) for what naming an axis requires. `scheduler` is an OhMyThreads scheduler or its name (`:dynamic`,
-`:static`, ...); `nothing` uses OhMyThreads' default. All blocks share the context of `solve`. The
-first error stops the remaining blocks and is rethrown.
+[`parallelaxes`](@ref) for what naming an axis requires. `scheduler` is an OhMyThreads scheduler or
+its name (`:dynamic`, `:static`, ...); `nothing` uses OhMyThreads' default. All blocks share the
+context of `solve`. The first error stops the remaining blocks and is rethrown.
 """
 struct Threaded{S} <: AbstractExecutor
   over::Tuple{Vararg{Symbol}}

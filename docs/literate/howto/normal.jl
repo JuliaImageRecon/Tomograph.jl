@@ -1,15 +1,19 @@
 # # Solve from the Normal Equations
 #
-# Solvers like conjugate gradients on the normal equations (`CGNRSpec`) never need the data `b`
-# itself, only its back projection `A'b`, and never the operator `A` alone, only the normal
-# operator `A'A`. A data term can therefore hold these instead:
+# Some solvers, such as conjugate gradients on the normal equations (`CGNRSpec`), FISTA and ADMM,
+# use the data `b` only through its back projection `A'b` and the operator `A` only through the
+# normal operator `A'A`. A data term can hold these instead. With an L2 penalty, both describe the
+# same solution:
 #
 # ```math
-# \min_x \; \| A x - b \|_2^2 \quad\Longleftrightarrow\quad A^H A \, x = A^H b .
+# \min_x \; \| A x - b \|_2^2 + \lambda \| x \|_2^2 \quad\Longleftrightarrow\quad
+# (A^H A + \lambda I) \, x = A^H b .
 # ```
 #
-# This pays off when the data is much larger than the image (many views, many coils), when the
-# normal operator has a fast form of its own, or when the same normal matrix serves many solves.
+# This saves memory when the data are much larger than the image (many views, many coils), since
+# only `A'b` has to be kept. It is also the natural form when a modality has a fast normal operator
+# of its own, such as a Toeplitz form of an NFFT, or a stored normal matrix. Every iteration still
+# applies `A'A`, so for an operator like a projector it doesn't make the iterations cheaper.
 
 using Tomograph, Tomograms, CTOperators, LinearOperatorCollection
 using Tomograph: Context, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec, KaczmarzSpec
@@ -25,12 +29,12 @@ A = JosephProjector(grid, parallel_beam(; angles=range(0, pi, 361)[1:360], nu=96
 b = vec(A * truth)
 length(b), n^2
 
-# The data has eight times as many values as the image.
+# The data have more than eight times as many values as the image.
 #
 # ## Back projection and normal operator
 #
 # Give `AHA` and `AHb` instead of `A` and `b`. `normalOperator` of LinearOperatorCollection.jl
-# builds the normal operator of the projector:
+# builds the normal operator of the projector, and `A'b` is computed once:
 
 AHA, AHb = normalOperator(A), adjoint(A) * b
 problem = LinearInverseProblem(xdomain, DataTerm(AHA=AHA, AHb=vec(AHb)); penalties=[Penalty(L2(1.0))])
@@ -45,8 +49,8 @@ images_figure(["from A and b" => full, "from A'A and A'b" => normal]; truth=Tomo
 
 # ## Solvers that need the rows
 #
-# Kaczmarz's method works row by row on `A` and `b`; it cannot run on the normal equations, and the
-# problem says so when it is solved:
+# Kaczmarz's method works row by row on `A` and `b`, so it can't run on the normal equations. The
+# backend throws an error when the block is set up:
 
 try
   Tomograph.solve(problem, KaczmarzSpec(; iterations=5); ctx, eltype=Float32)
@@ -54,4 +58,6 @@ catch err
   sprint(showerror, err)
 end
 
-# A data term may hold all four; each solver takes what it needs.
+# A data term may hold all four, and each solver takes what it needs. Without `A`, some options are
+# not available: an initial guess `x0` and `SystemMatrixBasedNormalization` need `A`, and
+# `MeasurementBasedNormalization` is computed from `A'b` instead of `b`.

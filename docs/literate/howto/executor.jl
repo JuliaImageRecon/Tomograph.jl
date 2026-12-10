@@ -1,9 +1,10 @@
 # # Write an Executor
 #
-# An executor decides where and when the blocks of a problem run. Tomograph has two, `Serial()` and
-# `Threaded(over=...)` ([Reconstruct in Parallel](@ref)). A package that needs something else,
-# for example several GPUs, a progress display, or a pool of prepared workers, writes its own.
-# This page shows the interface and two executors built on it.
+# An executor decides where and when the blocks of a problem run. Tomograph has two,
+# [`Serial()`](@ref Tomograph.Serial) and [`Threaded(over=...)`](@ref Tomograph.Threaded) (see
+# [Reconstruct in Parallel](@ref)). A package that needs something else, for example several GPUs,
+# a progress display, or a pool of prepared workers, can write its own. Here we show the interface
+# and two executors built on it.
 
 using Tomograph, Tomograms
 using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec, AbstractExecutor, Worker,
@@ -29,17 +30,21 @@ nothing #hide
 # where to build its operators.
 #
 # `foreachjob` has a default that most executors use. It takes the workers from
-# [`workers(executor, ctx)`](@ref Tomograph.workers), starts a task per worker, calls
-# [`withworker(f, executor, worker)`](@ref Tomograph.withworker) in that task to prepare it, and
-# lets the workers take jobs from a shared queue until it's empty. If a job fails, no new jobs
-# start, and `solve` throws the error of the failed job. An executor therefore implements either
-# `parallelaxes` and `foreachjob`, or `parallelaxes`, `workers` and `withworker`.
+# [`workers(executor, ctx)`](@ref Tomograph.workers) and starts a task per worker. In that task, it
+# calls [`withworker(f, executor, worker)`](@ref Tomograph.withworker) to prepare it, and the
+# worker takes jobs from a shared queue until the queue is empty. With a single worker, the jobs run
+# in order in the calling task instead. If a job fails, no new jobs start, and `solve` throws the
+# error of the failed job. So an executor implements `parallelaxes`, and either `foreachjob` or
+# `workers`. `withworker` is optional; by default it just calls `f()`.
 #
-# The interface is public but not exported: import the functions to add methods.
+# The interface functions are declared public but not exported. Import them to add methods, as
+# below.
 #
 # ## A test problem
 #
-# Twelve frames with a trivial operator, and a block function that reports where it runs:
+# Twelve frames with a trivial operator, and a block function that records the storage type of
+# the context it was built for. The `yield()` lets other tasks run, so that the workers take turns
+# even when Julia runs with one thread:
 
 grid = GridGeometry((8, 8))
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2), frame=1:12))
@@ -47,6 +52,7 @@ A = [i == j ? 1.0 : 0.0 for i in 1:64, j in 1:64]
 built = Channel{Tuple{Int,Type}}(Inf)
 blocks = Blocks(:frame, 12) do f, ctx
   put!(built, (f, storage(ctx)))
+  yield()
   DataTerm(A=A, b=fill(Float64(f), 64))
 end
 problem = LinearInverseProblem(xdomain, blocks; penalties=[Penalty(L2(1e-9))])
@@ -76,8 +82,8 @@ nothing #hide
 # executor takes it as a parameter. The block functions read the array type with `storage(ctx)`
 # and build their operators with it, as in [Run on the GPU](@ref).
 #
-# The documentation is built without GPUs, so here two "devices" are only different array types,
-# and preparing a worker records it:
+# The documentation is built without GPUs, so here the two "devices" only differ in their array
+# types, and preparing a worker records its number:
 
 struct TwoDevices <: AbstractExecutor
   over::Tuple{Vararg{Symbol}}
@@ -94,7 +100,7 @@ reco = Tomograph.solve(problem, spec; ctx=Context(Vector{Float64}), eltype=Float
 close(started)
 sort!(collect(started))
 
-# Both workers started, and each frame was built for the worker that took it:
+# Both workers started, and each frame was built for the context of the worker that took it:
 
 close(built)
 sort!(collect(built))
@@ -105,8 +111,8 @@ parent(reco)[1, 1, :]
 
 # ## An executor that runs the jobs itself: a progress report
 #
-# An executor that does not run a pool implements `foreachjob` directly. This one runs the jobs in
-# order in the calling task, as `Serial()` does, and reports each finished block:
+# An executor that doesn't use the pool implements `foreachjob` directly. This one runs the jobs
+# in order in the calling task, as `Serial()` does, and reports each finished block:
 
 struct Report <: AbstractExecutor
   over::Symbol
@@ -129,10 +135,13 @@ nothing #hide
 
 # ## Rules for an executor
 #
-# * Call `f` exactly once per job. Order and task are free.
-# * Return only when all jobs are done, and throw if one failed. Stop starting new jobs after a
-#   failure: the solve has failed anyway.
-# * Don't share the context's resources between tasks unless they are safe to share; a worker's
+# * Call `f` exactly once per job, in any order and on any task.
+# * Return only when all jobs are done, and throw if one failed. After a failure, start no new
+#   jobs, since the solve has failed anyway.
+# * Don't share the context's resources between tasks unless they are safe to share. A worker's
 #   context is what its blocks are built for.
+# * With several parallel axes, `foreachjob` is called again inside each job of the outer axis,
+#   with that worker's context, and the default builds a new pool of workers each time. An
+#   executor for nested axes must make sure the pools together don't ask for more than the
+#   machine has, for example more workers on a device than fit.
 # * `solve` checks that every axis in `parallelaxes` is an axis of the blocks, and throws if not.
-#   An executor that names an axis a problem doesn't have is used with the wrong problem.

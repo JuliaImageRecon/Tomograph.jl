@@ -1,9 +1,9 @@
 # # Share or Copy Operators Across Blocks
 #
-# Building an operator can be expensive: a system matrix is loaded from disk, a non-uniform FFT
-# plans its transforms. Blocks decide how often that happens by where it is built. Tomograph
-# calls the code of every block once, in the order of the nesting, and never copies an operator:
-# what a block receives is what its function built or captured.
+# Building an operator can be expensive: a system matrix is loaded from disk, or a non-uniform FFT
+# plans its transforms. Where an operator is built decides how often this happens. Tomograph runs
+# the code of every block once, and the code of an outer block before that of its inner blocks. It
+# never copies an operator, so a block uses what its function built or captured.
 
 using Tomograph, Tomograms, LinearAlgebra
 using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec
@@ -18,7 +18,7 @@ nothing #hide
 
 # ## One operator for all blocks
 #
-# Built outside the blocks and captured, one operator serves every block:
+# An operator built outside the blocks and captured by the block function serves every block:
 
 builds[] = 0
 A = operator()
@@ -29,7 +29,7 @@ builds[]
 
 # ## One operator per block
 #
-# Built inside the block function, every block gets its own:
+# An operator built inside the block function is built for every block:
 
 builds[] = 0
 solveit(Blocks(:frame, 3) do f, ctx
@@ -48,8 +48,26 @@ builds[]
 # run at the same time. With the default executor `Serial()` the blocks run one after another, and
 # a shared operator is safe. An executor that runs the blocks of an axis in parallel, such as
 # `Threaded(over=:frame)`, runs the block functions of that axis in several tasks at once. An
-# operator built inside the block function is then private to its block; an operator captured
-# from outside is used by all tasks together, and must be safe for that. Naming the axis in the
-# executor is the promise that it is. Tomograph does not copy or lock operators: whether a copy or
-# a lock is cheaper, and whether an operator is safe at all, only the package that built it knows.
+# operator built inside the block function then belongs to its block alone. An operator captured
+# from outside is used by all tasks together and must be safe for that, and by naming the axis in
+# the executor you state that it is. Tomograph doesn't copy or lock operators, because only the
+# package that built an operator knows whether it is safe, and whether a copy or a lock is cheaper.
 # [Reconstruct in Parallel](@ref) shows both cases.
+#
+# ## One operator per task
+#
+# Between one operator for all and one per block, an operator can also be built once per task. A
+# `TaskLocalValue` of [OhMyThreads.jl](https://github.com/JuliaFolds2/OhMyThreads.jl) builds its
+# value the first time a task asks for it, and gives each task its own:
+#
+# ```julia
+# using OhMyThreads: TaskLocalValue
+# pertask = TaskLocalValue(operator)       # operator() runs once in each task that uses it
+# blocks = Blocks(:frame, 3) do f, ctx
+#   DataTerm(A=pertask[], b=fill(Float64(f), 16))
+# end
+# Tomograph.solve(problem, spec; ctx, executor=Threaded(over=:frame))
+# ```
+#
+# With `Threaded`, a task solves several blocks one after another, so its operator is used by one
+# block at a time.

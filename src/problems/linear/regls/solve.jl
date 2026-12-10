@@ -15,9 +15,9 @@ block; `SystemMatrixBasedNormalization()` needs `A`."""
     CGNRSpec(; iterations=10, normalizeReg=NoNormalization(), relTol=nothing)
 
 Conjugate gradients on the normal equations (RegularizedLeastSquares' `CGNR`). Needs `AHA` or `A`,
-and `b` or `AHb`. Allows `L2` penalties with one weight for the whole unknown, and
-`RealProjection` and `PositiveProjection`, which CGNR applies once, after its last iteration. $NORMALIZE_DOC `relTol` stops the iteration
-early (default: the machine precision of the operator).
+and `b` or `AHb`. Allows `L2` penalties with one weight for the whole unknown, and `RealProjection`
+and `PositiveProjection`, which CGNR applies once, after its last iteration. $NORMALIZE_DOC `relTol`
+stops the iteration early (default: the machine precision of the operator).
 """
 Base.@kwdef struct CGNRSpec <: RegLSSpec
   iterations::Int = 10

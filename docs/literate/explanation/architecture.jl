@@ -1,10 +1,12 @@
 # # Modalities, Problems, Backends and Executors
 #
-# Reconstruction software needs several kinds of knowledge. What a scanner measures and how its
-# data is stored belongs to a *modality*. How a reconstruction is set up as an optimization
-# problem belongs to the *problem*. How to solve one block of it fast belongs to a *solver
-# backend*, and where and when the blocks run to an *executor*. Tomograph holds the problem, talks
-# to backends and executors through small interfaces, and leaves the modality out.
+# Reconstruction software combines several kinds of knowledge. A *modality* package knows what a
+# scanner measures and how its data are stored. The *problem* describes the reconstruction as an
+# optimization problem. A *solver backend* solves one block of it, and an *executor* decides where
+# and when the blocks run. Tomograph holds the problem and talks to backends and executors through
+# small interfaces. It knows nothing about any modality.
+#
+# In the diagram, an arrow points from a package to one it uses.
 
 using Tomograph #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
@@ -13,50 +15,55 @@ diagram([(0.2, 2.5, 2.8, 1.2, "modality package\ndata, operators,\npre- and post
          (7.0, 2.5, 2.8, 1.2, "solver backend\nCGNR, Kaczmarz, FISTA\n(RegularizedLeastSquares)", :seagreen), #hide
          (7.0, 0.3, 2.8, 1.2, "executor\nserial, threads,\nyour own", :firebrick), #hide
          (3.6, 0.3, 2.8, 1.2, "Tomograms\ndomains and images", :purple)], #hide
-        [((3.0, 3.1), (3.6, 3.1)), ((6.4, 3.1), (7.0, 3.1)), ((6.4, 0.9), (7.0, 0.9)), #hide
-         ((5.0, 2.5), (5.0, 1.5))]; size=(760, 300)) #hide
+        [((3.0, 3.1), (3.6, 3.1)), ((6.4, 3.1), (7.0, 3.1)), ((6.4, 2.6), (7.0, 1.5)), #hide
+         ((5.0, 2.5), (5.0, 1.5)), ((1.6, 2.5), (3.6, 1.0))]; size=(760, 300)) #hide
 
 # ## The modality
 #
-# A modality package reads the measured data and knows what it means. It builds the operators,
+# A modality package reads the measured data and knows what they mean. It builds the operators,
 # which may be anything from a matrix read from disk to a GPU kernel. It decides the
 # reconstruction grid, which axes of the acquisition are independent, and which penalties its
-# users may choose. After the reconstruction, it post-processes: takes the real part, scales to
-# physical units, corrects, combines. None of this is general, and none of it is in Tomograph.
+# users may choose. After the reconstruction, it post-processes the image, for example by taking
+# the real part, scaling to physical units, or combining images. All of this is specific to the
+# modality, so none of it is in Tomograph.
 #
 # ## The problem
 #
 # Tomograph knows the structure of a reconstruction: the domain of the unknown, how the problem
-# splits into blocks, what data term each block has, which penalties and constraints apply.
-# It sees operators only through their size. With this, it checks a problem before any expensive
-# work (do the blocks match the domain, does every operator fit), calls the code of each block,
-# and writes each solution into the right place of the result.
+# splits into blocks, the data term of each block, and the penalties and constraints. It sees
+# operators only through their size. With this, it checks a problem before any expensive work
+# (whether the blocks match the domain and the operators fit), runs the code of each block, and
+# writes each solution into the right place of the result. The code is in `src/problems/` and
+# `src/blocks/`.
 #
 # ## The backend
 #
 # A solver backend runs the iterations. Tomograph translates its problems into the backend's
-# terms: a solver spec into a solver, penalties into regularization terms, a penalty on a part of
-# the unknown into a masked term, a basis into transformed terms. The specs name what a
-# reconstruction needs (`CGNRSpec`, `KaczmarzSpec`, `FISTASpec`), not how the backend spells it,
-# and a different backend could take their place.
+# terms: penalties into regularization terms, a penalty on a part of the unknown into a masked
+# term, a basis into transformed terms. The solver specs belong to the backend. `CGNRSpec` and
+# the others are the solvers of RegularizedLeastSquares (in `src/problems/linear/regls/`), with
+# their options under the same names. Another backend would bring its own specs, while the
+# problems stay the same.
 #
-# A backend implements three functions: `check` looks at the whole problem before anything is
-# built and refuses what its solver can't do, `init` turns the problem of one block into a solver,
-# and `solve!` runs it. [Extending](@ref) lists them.
+# A backend implements three functions. `check` looks at the penalties and constraints of the whole
+# problem before any block is built, and refuses what its solver can't do. `init` turns the problem
+# of one block into a solver, and refuses data terms that lack what the solver needs, such as a
+# matrix for Kaczmarz. `solve!` runs the solver. [Extending](@ref) lists them.
 #
 # ## The executor
 #
 # The blocks of an independent axis can run in any order and at the same time. Whether they
 # should, and where, depends on the machine and on the operators: a GPU per task, a pool of
-# threads, or one after another because the operators keep state. An executor makes this choice.
-# It names the axes it may run in parallel and runs their blocks; `solve` does the rest. The
-# package that builds the operators picks the executor, since only it knows whether they may be
-# shared. [Reconstruct in Parallel](@ref) uses one, [Write an Executor](@ref) writes one.
+# threads, or one after another because the operators keep state. An executor makes this choice
+# (in `src/execution/`). It names the axes it may run in parallel and runs their blocks, and
+# `solve` does the rest. The package that builds the operators picks the executor, since only it
+# knows whether they may be shared. [Reconstruct in Parallel](@ref) uses one, and [Write an
+# Executor](@ref) writes one.
 #
 # ## Why not one package
 #
 # The reconstruction packages of different modalities set up the same kind of problems and solve
-# them with the same backend. Each writes its own loops over slices and frames, its own
-# translation of parameters into solver options, its own handling of threads and devices.
-# Tomograph is that shared middle. A modality package that uses it keeps its own vocabulary toward
-# its users, and all of them return images that other packages can read.
+# them with the same backend. Each writes its own loops over slices and frames, translates its
+# parameters into solver options, and handles threads and devices. Tomograph is meant to do this
+# once for all of them. A modality package that uses it keeps its own vocabulary for its users,
+# and returns images as `Tomogram`s that other packages can read.

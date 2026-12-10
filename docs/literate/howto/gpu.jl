@@ -1,13 +1,16 @@
 # # Run on the GPU
 #
-# Tomograph moves no data itself. The operators and the data of a block live where the block
-# function puts them, and the solver backend computes where they are. To run on a GPU, build them
-# there: the [`Context`](@ref Tomograph.Context) passed to `solve` carries the storage type, and
-# the block functions read it.
+# Tomograph doesn't move data to a device. The operators and the data of a block live where the
+# block function puts them, and the solver backend computes where they are. To run on a GPU, the
+# block functions build them there. The [`Context`](@ref Tomograph.Context) passed to `solve`
+# carries the storage type, and the block functions read it.
 #
 # This page shows the code for an NVIDIA GPU with CUDA.jl. The documentation is built without a
-# GPU, so it runs the same code with CPU arrays: only the line that chooses the array type
+# GPU, so it runs the same code with CPU arrays; only the line that chooses the array type
 # differs.
+#
+# !!! warning
+#     The GPU path of Tomograph is not tested yet. Please report problems.
 
 using Tomograph, Tomograms, CTOperators, LinearOperatorCollection
 using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec, storage
@@ -27,9 +30,9 @@ nothing #hide
 #
 # ## Build operators and data on the device
 #
-# A stack of slices as in [Reconstruct a Stack of Slices](@ref). The context holds the vector type
-# of the device; a block function reads it with `storage(ctx)` and builds its operator and data
-# there. The projector of CTOperators.jl takes the array type as `storage`:
+# We use a stack of slices as in [Reconstruct a Stack of Slices](@ref). The context holds the
+# vector type of the device. A block function reads it with `storage(ctx)` and builds its operator
+# and data there. The projector of CTOperators.jl takes the array type as `storage`:
 
 n, nz = 128, 2
 volume = GridGeometry((n, n, nz); spacing=(1.0, 1.0, 8.0), center=(0, 0, 0))
@@ -49,20 +52,26 @@ nothing #hide
 
 # ## Solve
 #
-# The context says which vector type the solver works with:
+# The context is passed to every block function. The solver then computes with the arrays the
+# block functions built:
 
 ctx = Context(gpu{Float32,1})
 reco = Tomograph.solve(problem, CGNRSpec(; iterations=30); ctx, eltype=Float32)
 summary(reco)
 
-# The solution of each block is computed on the device and copied into the result, a `Tomogram`
-# in host memory.
+# The solution of each block is computed on the device and copied to the host, into the result.
+# The result is a `Tomogram` in host memory.
 
 images_figure(["slice $z" => reco[z=z] for z in 1:nz]; colorrange=(0, 0.4)) #hide
 
 # ## What must run on the device
 #
-# Everything the solver touches: the operator, its normal operator, the data, and the operators
-# inside penalties (a transform, a basis). Mixing host and device arrays raises an error from the
-# GPU package. Operators of LinearOperatorCollection.jl take the storage type as the keyword `S`,
-# for example `FFTOp(ComplexF32; shape, S=CuVector{ComplexF32})`.
+# Everything the solver touches must be on the device: the operator, its normal operator, the
+# data, an initial guess, and the operators of penalties (a transform, a basis). Mixing host and
+# device arrays usually raises an error from the GPU package, or falls back to slow element-wise
+# access. Operators of LinearOperatorCollection.jl take the storage type as the keyword `S`, for
+# example `FFTOp(ComplexF32; shape, S=CuVector{ComplexF32})`.
+#
+# Some terms are built by Tomograph on the host: the masks of [`OnPart`](@ref Tomograph.OnPart)
+# and the different L2 weights per part of a [`JointDomain`](@ref Tomograph.JointDomain). Problems
+# with them don't run on a GPU yet.

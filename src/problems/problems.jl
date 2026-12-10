@@ -66,7 +66,8 @@ end
 function JointDomain(; parts...)
   isempty(parts) && throw(ArgumentError("a joint domain needs at least one part"))
   for (name, d) in pairs(parts)
-    d isa AbstractDomain || throw(ArgumentError("part $name is a $(typeof(d)), not a domain (Tomograms.AbstractDomain)"))
+    d isa AbstractDomain ||
+      throw(ArgumentError("part $name is a $(typeof(d)), not a domain (Tomograms.AbstractDomain)"))
   end
   JointDomain(NamedTuple(parts))
 end

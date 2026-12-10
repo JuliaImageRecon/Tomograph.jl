@@ -1,9 +1,8 @@
 # # Reconstruct Coupled Values
 #
-# Not every axis of a measurement is independent. A receive array of several coils measures the
-# same image at once, each coil weighted with its own sensitivity. The coils can be reconstructed
-# one by one, as independent blocks, or together, as one block whose operator couples them. This
-# tutorial does both and shows why the difference matters when data is missing.
+# In MRI with a receive array, all coils measure the same image at once, each weighted with its
+# own sensitivity. We reconstruct the coils separately, as independent blocks, and then together,
+# as one block whose operator couples them, from undersampled data.
 
 using Tomograph, Tomograms, LinearOperatorCollection, FFTW
 using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec
@@ -13,8 +12,10 @@ nothing #hide
 
 # ## The coils
 #
-# Four coils around a slice of 64 × 64 pixels of 1 mm. Each coil sees the part of the object near it
-# best; its sensitivity is a smooth map with its own phase.
+# Four coils sit around a slice of 64 × 64 pixels of 1 mm. Each coil sees the part of the object
+# near it best. Its sensitivity is a smooth complex map with its own phase; the figure shows its
+# magnitude. `slice_phantom` and `coil_sensitivities` are helpers of these docs (in
+# `docs/utils/data.jl`).
 
 n, nc = 64, 4
 grid = GridGeometry((n, n); center=(0, 0))
@@ -24,50 +25,59 @@ images_figure(["coil $c" => Tomogram(sensitivities[c], grid) for c in 1:nc]; px=
 
 # ## The measurement
 #
-# Every coil measures the Fourier transform of the image times its sensitivity. To halve the scan
-# time, only every second line of the Fourier space is measured, plus the lines in the center. The
-# operator of coil `c` samples the FFT of the weighted image; it is composed from the operators of
+# Every coil measures the Fourier transform of the image times its sensitivity. To shorten the
+# scan, only every second line of the Fourier space is measured, plus the lines in the center. The
+# operator of coil `c` samples the FFT of the weighted image. It is composed from operators of
 # LinearOperatorCollection.jl:
 
-lines = [iseven(ky) || abs(ky - (n ÷ 2 + 1)) <= 4 for kx in 1:n, ky in 1:n]
+sampled = [iseven(ky) || abs(ky - (n ÷ 2 + 1)) <= 4 for kx in 1:n, ky in 1:n]
 F = FFTOp(ComplexF64; shape=(n, n))
-S = SamplingOp(ComplexF64; pattern=findall(vec(lines)), shape=(n, n))
+S = SamplingOp(ComplexF64; pattern=findall(vec(sampled)), shape=(n, n))
 coil(c) = S * F * WeightingOp(ComplexF64; weights=vec(sensitivities[c]))
 data = [coil(c) * vec(truth) for c in 1:nc]
-sum(lines) / n^2
+sum(sampled) / n^2
+
+# A little more than half of the lines are measured.
 
 # ## The coils as independent blocks
 #
-# Reconstructed one by one, each coil gives its own image: the object times the coil's
-# sensitivity. The domain of the unknown has a coil axis, and the blocks run along it. The coil
-# images are then combined by the root of the sum of squares.
+# Reconstructed one at a time, each coil gives its own image, the object times the coil's
+# sensitivity. The domain of the unknown has a coil axis, and the blocks run along it. We combine
+# the coil images by the root of the sum of squares and divide by the combined sensitivity, so that
+# only the reconstruction errors remain.
 
 coildomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2), coil=CategoricalAxis(1:nc)))
 blocks = Blocks(:coil, nc) do c, ctx
   DataTerm(A=S * F, b=data[c])
 end
 ctx = Context(Vector{ComplexF64})
-coilimages = Tomograph.solve(LinearInverseProblem(coildomain, blocks; penalties=[Penalty(L2(1e-3))]), CGNRSpec(; iterations=20); ctx)
-combined = sqrt.(dropdims(sum(abs2, parent(coilimages); dims=3); dims=3))
-images_figure(vcat(["coil image $c" => parent(coilimages)[:, :, c] for c in 1:nc], ["combined" => combined])) #hide
+separate = LinearInverseProblem(coildomain, blocks; penalties=[Penalty(L2(1e-3))])
+coilimages = Tomograph.solve(separate, CGNRSpec(; iterations=20); ctx)
+rss(images) = sqrt.(dropdims(sum(abs2, images; dims=3); dims=3))
+combined = rss(parent(coilimages)) ./ rss(cat(sensitivities...; dims=3))
+images_figure(["coil image $c" => Tomogram(abs.(parent(coilimages)[:, :, c]), grid) for c in 1:nc]; #hide
+              colorrange=(0, 0.6), px=180) #hide
 
 # Each coil image misses half of its Fourier lines, so it is folded: a copy shifted by half the
-# field of view lies on top of it. The missing lines cannot come back when every coil is solved on
-# its own.
+# field of view lies on top of it. Solving every coil on its own can't bring the missing lines
+# back.
 #
 # ## The coils as one block
 #
 # All coils see the same image. Solved together, the unknown is that one image, and the operator
-# stacks the operators of the coils; the sensitivities tell apart what the folding mixes. This is
-# one data term without blocks:
+# stacks the operators of the coils. Two pixels that fold onto each other are weighted differently
+# by each coil, so with four coils their values can be told apart. This is the idea of SENSE. The
+# problem has one data term and no blocks:
 
 E = vcat([coil(c) for c in 1:nc]...)
-problem = LinearInverseProblem(ImageDomain(grid), DataTerm(A=E, AHA=normalOperator(E), b=vcat(data...));
+imagedomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
+problem = LinearInverseProblem(imagedomain, DataTerm(A=E, AHA=normalOperator(E), b=vcat(data...));
                                penalties=[Penalty(L2(1e-3))])
 reco = Tomograph.solve(problem, CGNRSpec(; iterations=20); ctx)
-images_figure(["phantom" => truth, "coils one by one" => combined, "coils together" => parent(reco)]; #hide
-              truth=truth, colorrange=(0, 0.6), px=230) #hide
+images_figure(["phantom" => Tomogram(truth, grid), "coils one by one" => Tomogram(combined, grid), #hide
+               "coils together" => reco]; truth=Tomogram(truth, grid), colorrange=(0, 0.6), px=230) #hide
 
-# Coupled values belong inside one block, in the operator; independent values are blocks. Both can
-# be combined: a stack of slices with several coils has independent slices, each a block of all its
-# coils. [Independent and Coupled Values](@ref) explains the choice.
+# Values that must be solved together go into one operator, and the problem is split only along
+# values that can be solved separately. Both occur together: in a stack of slices measured with
+# several coils, the slices are independent blocks, and each block holds all coils of its slice.
+# [Independent and Coupled Values](@ref) explains the choice.

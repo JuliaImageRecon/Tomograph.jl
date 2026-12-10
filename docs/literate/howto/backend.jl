@@ -1,11 +1,11 @@
 # # Use Terms of the Backend
 #
-# Tomograph names the penalties and constraints that RegularizedLeastSquares.jl offers, so that it
-# can check them and fill in the shape of the image. A term of
+# Tomograph has its own names for the penalties and constraints of RegularizedLeastSquares.jl, so
+# that it can check them and fill in the shape of the image. A term of
 # [RegularizedLeastSquares.jl](https://github.com/JuliaImageRecon/RegularizedLeastSquares.jl) can
 # also be passed as it is, in `penalties` or `constraints`. That is useful for terms Tomograph
-# doesn't name: your own regularization, or a term restricted to a region of the image. This page
-# penalizes only the values outside a region of interest.
+# doesn't have, such as your own regularization, or a term restricted to a region of the image.
+# Here we penalize only the values outside a region of interest.
 
 using Tomograph, Tomograms, CTOperators, LinearOperatorCollection, RegularizedLeastSquares
 using Tomograph: Context, DataTerm, LinearInverseProblem, Penalty, L2, FISTASpec
@@ -30,9 +30,10 @@ nothing #hide
 # ## A penalty outside a region
 #
 # Suppose we know that the object lies inside a circle of 60 mm radius. Outside it, the image
-# should be zero, inside it, we don't want to bias the values. RegularizedLeastSquares'
-# `MaskedRegularization` applies a term to the values selected by a mask; the mask is a flat
-# vector over the unknown of a block, in the memory order of the domain:
+# should be zero, and inside it we don't want to bias the values. RegularizedLeastSquares'
+# `MaskedRegularization` applies a term to the values selected by a mask. The mask is a flat
+# vector over the unknown of a block, in the memory order of the domain. A masked L2 term is
+# applied by its proximal map, so it needs a solver with proximal steps, such as FISTA or ADMM:
 
 outside = vec([hypot(x, y) > 60 for x in axiscoords(grid, 1), y in axiscoords(grid, 2)])
 masked = MaskedRegularization(L2Regularization(500.0), outside)
@@ -42,9 +43,18 @@ nomask = Tomograph.solve(LinearInverseProblem(xdomain, term), FISTASpec(; iterat
 images_figure(["phantom" => Tomogram(truth, grid), "no penalty" => nomask, "penalty outside" => withmask]; #hide
               truth=Tomogram(truth, grid), colorrange=(0, 0.4)) #hide
 
-# ## What Tomograph knows of such terms
+# The penalty removes the noise outside the circle and leaves the inside as it is.
 #
-# Little. Tomograph sorts a term of the backend into the penalties or the projections, so that it
-# can check how many terms the solver takes, and gives it to the solver of every block unchanged.
-# It doesn't check that the term fits the unknown of a block (here the mask has one value per
-# pixel), and it can't fill in shapes. Prefer Tomograph's own terms where they exist.
+# ## What Tomograph checks
+#
+# Tomograph sorts a term of the backend into the penalties or the projections, so that it can
+# check how many terms the solver takes, and passes it to the solver of every block. It doesn't
+# check that the term fits the unknown of a block (here, that the mask has one value per pixel),
+# and it can't fill in shapes. With a basis, the term acts on the coefficients, not on the image.
+# With [`OnPart`](@ref Tomograph.OnPart), Tomograph wraps it so that it acts on the values of the
+# part.
+#
+# The same term object is passed to every block. If blocks run in parallel and the term keeps
+# buffers, build it inside the block function instead; that is not possible for the penalties of
+# the problem, so use a parallel executor only with terms that are safe to share. Prefer
+# Tomograph's own terms where they exist.
