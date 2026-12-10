@@ -72,6 +72,16 @@ function blockvalues(parts::NamedTuple, independent)
   end
 end
 
+# the dimensions and sizes of every part in a block's unknown, in memory order, without the
+# independent axes
+function blockshapes(parts::NamedTuple, independent)
+  map(parts) do d
+    names, sz = Tomograms.dims(d), size(d)
+    keep = [k for k in eachindex(names) if !(names[k] in independent)]
+    NamedTuple{Tuple(names[keep])}(Tuple(sz[keep]))
+  end
+end
+
 # the range of every part in a block's unknown
 function partranges(lens::NamedTuple)
   stops = accumulate(+, Tuple(lens))

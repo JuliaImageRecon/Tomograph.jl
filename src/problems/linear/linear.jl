@@ -123,17 +123,20 @@ concrete spec per solver, and implements [`check`](@ref), [`init`](@ref) and [`s
 abstract type AbstractLinearSolverSpec end
 
 """
-    BlockProblem(term, penalties, constraints, ranges)
+    BlockProblem(term, penalties, constraints, ranges, shapes)
 
 The linear problem of one block, as a backend receives it in [`init`](@ref): the
-[`DataTerm`](@ref), the penalties and constraints of the problem, and the range of every part of
-the unknown in the block's flat vector (a `NamedTuple`, `(unknown = 1:n,)` for a single domain).
+[`DataTerm`](@ref), the penalties and constraints of the problem, the range of every part of the
+unknown in the block's flat vector (a `NamedTuple`, `(unknown = 1:n,)` for a single domain), and the
+shape of every part: its dimensions and sizes in memory order, without the independent axes (a
+`NamedTuple` of `NamedTuple`s such as `(unknown = (x = 64, y = 64),)`).
 """
-struct BlockProblem{T<:DataTerm,P<:Tuple,C<:Tuple,R<:NamedTuple}
+struct BlockProblem{T<:DataTerm,P<:Tuple,C<:Tuple,R<:NamedTuple,S<:NamedTuple}
   term::T
   penalties::P
   constraints::C
   ranges::R
+  shapes::S
 end
 
 # the number of values of the block's unknown
@@ -143,7 +146,8 @@ function solveleaf!(out, p::LinearInverseProblem, spec::AbstractLinearSolverSpec
                     ctx::Context)
   checkterm(t, p.xdomain, i, "block $i")
   parts = partsof(p.xdomain)
-  bp = BlockProblem(t, p.penalties, p.constraints, partranges(blockvalues(parts, keys(i))))
+  bp = BlockProblem(t, p.penalties, p.constraints, partranges(blockvalues(parts, keys(i))),
+                    blockshapes(parts, keys(i)))
   x = solve!(init(bp, spec; ctx))
   x = t.basis === nothing ? x : t.basis * x
   n = unknowns(bp)

@@ -20,6 +20,86 @@ struct L1{T<:Real} <: AbstractPenaltyTerm
   lambda::T
 end
 
+# Terms that act along dimensions of the unknown name them; the solver backend receives the shape
+# of each block's unknown and where the dimensions lie in it. `nothing` means all dimensions.
+const DimNames = Union{Nothing,Symbol,Tuple{Vararg{Symbol}}}
+dimnames(d::Symbol) = (d,)
+dimnames(d) = d
+
+"""
+    TV(lambda; dims=nothing, iterationsTV=10)
+
+Total variation `lambda * sum |grad x|`: images with few edges. `dims` names the dimensions of the
+unknown to take differences along (a name or a tuple of names, default all dimensions of a block's
+unknown). `iterationsTV` is the number of iterations of its proximal map.
+"""
+struct TV{T<:Real,D<:DimNames} <: AbstractPenaltyTerm
+  lambda::T
+  dims::D
+  iterationsTV::Int
+end
+TV(lambda::Real; dims::DimNames=nothing, iterationsTV::Integer=10) = TV(lambda, dimnames(dims), Int(iterationsTV))
+
+"""
+    L21(lambda; dims)
+
+Group sparsity `lambda * sum_g ||x_g||_2`: the groups are the values that differ only along `dims`
+(for example the coils, `dims = :coil`), so a group is either kept or removed as a whole. `dims` must
+be the last dimensions of a block's unknown in memory order.
+"""
+struct L21{T<:Real,D<:Tuple{Vararg{Symbol}}} <: AbstractPenaltyTerm
+  lambda::T
+  dims::D
+end
+L21(lambda::Real; dims::Union{Symbol,Tuple{Vararg{Symbol}}}) = L21(lambda, dimnames(dims))
+
+"""
+    Nuclear(lambda; dims)
+
+The nuclear norm `lambda * ||X||_*` of the unknown as a matrix `X` whose columns run along `dims`
+(for example `dims = :time`) and whose rows run along the other dimensions: a low-rank image series.
+`dims` must be the last dimensions of a block's unknown in memory order.
+"""
+struct Nuclear{T<:Real,D<:Tuple{Vararg{Symbol}}} <: AbstractPenaltyTerm
+  lambda::T
+  dims::D
+end
+Nuclear(lambda::Real; dims::Union{Symbol,Tuple{Vararg{Symbol}}}) = Nuclear(lambda, dimnames(dims))
+
+"""
+    LLR(lambda; block, randshift=true, fullyOverlapping=false, L=1)
+
+Locally low rank: the nuclear norm of patches. `block` gives the patch size along the first
+dimensions of a block's unknown, by name (`block = (x = 4, y = 4)`); the remaining dimensions, such
+as time, form the columns of each patch matrix. `randshift` shifts the patches randomly in every
+iteration, `fullyOverlapping` uses all overlapping patches instead of a tiling.
+"""
+struct LLR{T<:Real,B<:NamedTuple} <: AbstractPenaltyTerm
+  lambda::T
+  block::B
+  randshift::Bool
+  fullyOverlapping::Bool
+  L::Int
+end
+LLR(lambda::Real; block::NamedTuple, randshift::Bool=true, fullyOverlapping::Bool=false, L::Integer=1) =
+  LLR(lambda, block, randshift, fullyOverlapping, Int(L))
+
+"""
+    PlugAndPlay(lambda, model; input_transform=nothing, ignoreIm=false)
+
+A learned denoiser `model` used as a proximal map (plug and play), applied to the unknown of a
+block in its shape. `input_transform` scales the input of the model (`nothing`: the backend's
+default); `ignoreIm` denoises the real part only.
+"""
+struct PlugAndPlay{T<:Real,M,I} <: AbstractPenaltyTerm
+  lambda::T
+  model::M
+  input_transform::I
+  ignoreIm::Bool
+end
+PlugAndPlay(lambda::Real, model; input_transform=nothing, ignoreIm::Bool=false) =
+  PlugAndPlay(lambda, model, input_transform, ignoreIm)
+
 """
     Penalty(term; transform=nothing)
 
@@ -50,6 +130,16 @@ Applied as for [`RealProjection`](@ref): in every iteration of FISTA and Kaczmar
 last iteration of CGNR.
 """
 struct PositiveProjection <: AbstractConstraint end
+
+"""
+    Projection(f)
+
+Constrains the unknown to the set that `f` projects onto: `f(x)` returns the projection of the flat
+unknown of a block `x`. Applied like [`RealProjection`](@ref).
+"""
+struct Projection{F} <: AbstractConstraint
+  f::F
+end
 
 """
     isbackendterm(term)
@@ -84,3 +174,8 @@ Base.show(io::IO, q::Penalty) =
   print(io, "Penalty(", q.term, q.transform === nothing ? "" : "; transform=$(nameof(typeof(q.transform)))", ")")
 Base.show(io::IO, t::L2) = print(io, "L2(", t.lambda, ")")
 Base.show(io::IO, t::L1) = print(io, "L1(", t.lambda, ")")
+Base.show(io::IO, t::TV) = print(io, "TV(", t.lambda, t.dims === nothing ? "" : "; dims=$(t.dims)", ")")
+Base.show(io::IO, t::L21) = print(io, "L21(", t.lambda, "; dims=", t.dims, ")")
+Base.show(io::IO, t::Nuclear) = print(io, "Nuclear(", t.lambda, "; dims=", t.dims, ")")
+Base.show(io::IO, t::LLR) = print(io, "LLR(", t.lambda, "; block=", t.block, ")")
+Base.show(io::IO, t::PlugAndPlay) = print(io, "PlugAndPlay(", t.lambda, ")")

@@ -7,8 +7,9 @@ const Normalization = RegularizedLeastSquares.AbstractRegularizationNormalizatio
 # `nothing` stands for a default the solver computes from the operator (such as `rho` and `relTol`)
 # and is not passed on.
 
-const NORMALIZE_DOC = """`normalizeReg` is RegularizedLeastSquares' normalization of the penalty weights (`NoNormalization()`,
-`MeasurementBasedNormalization()`, `SystemMatrixBasedNormalization()`), computed per block."""
+const NORMALIZE_DOC = """`normalizeReg` is RegularizedLeastSquares' normalization of the penalty weights
+(`NoNormalization()`, `MeasurementBasedNormalization()`, `SystemMatrixBasedNormalization()`), computed per
+block."""
 
 """
     CGNRSpec(; iterations=10, normalizeReg=NoNormalization(), relTol=nothing)
@@ -287,15 +288,21 @@ function regoptions(bp, spec, ctx)
     isempty(reg) ? (;) : (; reg, regTrafo)
   else
     reg = rlsterms(bp, spec)
-    # DirectSolver and PseudoInverse need an L2 term among their terms
-    if needsL2(spec) && !isempty(reg) && !any(r -> RLS.sinktype(r) <: RLS.L2Regularization, reg)
+    # without such a term among the projections, DirectSolver and PseudoInverse need an L2 term and
+    # the proximal gradient solvers one other term; their defaults are these terms with weight zero
+    if !isempty(reg) && needsL2(spec) && !any(r -> RLS.sinktype(r) <: RLS.L2Regularization, reg)
       reg = [RLS.L2Regularization(0.0); reg]
+    elseif !isempty(reg) && needsprox(spec) &&
+           all(r -> RLS.sinktype(r) <: RLS.AbstractProjectionRegularization, reg)
+      reg = [RLS.L1Regularization(0.0); reg]
     end
     isempty(reg) ? (;) : (; reg)
   end
 end
 needsL2(::RegLSSpec) = false
 needsL2(::Union{DirectSolverSpec,PseudoInverseSpec}) = true
+needsprox(::RegLSSpec) = false
+needsprox(::Union{FISTASpec,OptISTASpec,POGMSpec}) = true
 # keywords that come from the data term: the row blocks of OSSART
 blockoptions(t, spec) = (;)
 blockoptions(t, ::OSSARTSpec) =
