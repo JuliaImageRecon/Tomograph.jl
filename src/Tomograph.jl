@@ -16,6 +16,7 @@ module Tomograph
 
 using Tomograms: Tomograms, AbstractDomain, ImageDomain
 import RegularizedLeastSquares
+import OhMyThreads
 
 include("context.jl")
 include("blocks/blocks.jl")

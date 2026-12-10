@@ -6,7 +6,7 @@
 # reconstructs a time series both ways, shows what may and may not be shared between threads,
 # and when threads help.
 
-using Tomograph, Tomograms, LinearOperatorCollection, FFTW, OhMyThreads
+using Tomograph, Tomograms, LinearOperatorCollection, FFTW
 using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec, Serial, Threaded
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
@@ -14,11 +14,9 @@ using Random
 Random.seed!(6)
 nothing #hide
 
-# `Threaded` is implemented with [OhMyThreads.jl](https://github.com/JuliaFolds2/OhMyThreads.jl),
-# which has to be loaded. Julia uses the threads it was started with, for example with
-# `julia --threads=4`; this page was built with
-
-Threads.nthreads()
+# `Threaded` uses [OhMyThreads.jl](https://github.com/JuliaFolds2/OhMyThreads.jl) and the threads
+# Julia was started with, for example with `julia --threads=4`; `Threads.nthreads()` tells how
+# many there are. With one thread, `Threaded` runs the blocks one after another.
 
 # ## The problem
 #
@@ -52,13 +50,8 @@ serial = Tomograph.solve(problem, spec; ctx)
 threaded = Tomograph.solve(problem, spec; ctx, executor=Threaded(over=:time))
 parent(serial) ≈ parent(threaded)
 
-# The result is the same. The time depends on the machine that built this page:
-
-Tomograph.solve(problem, spec; ctx, executor=Threaded(over=:time)) #hide
-times = (serial=@elapsed(Tomograph.solve(problem, spec; ctx)),
-         threaded=@elapsed(Tomograph.solve(problem, spec; ctx, executor=Threaded(over=:time))))
-
-#-
+# The result is the same. How much faster the threaded run is depends on the machine and on the
+# operators; measure it on yours, for example with `@time`.
 
 images_figure(["t = $(t / 4) s" => abs.(parent(threaded)[:, :, t + 1]) for t in 0:12:nt-1]; colorrange=(0, 0.8), #hide
               px=180) #hide
@@ -110,9 +103,9 @@ images_figure(["t = $(t / 4) s" => abs.(parent(threaded)[:, :, t + 1]) for t in 
 greedy = Tomograph.solve(problem, spec; ctx, executor=Threaded(over=:time, scheduler=:greedy))
 parent(greedy) ≈ parent(serial)
 
-# `scheduler` also takes a scheduler object, for example `DynamicScheduler(; ntasks=2)` to use only
-# two tasks. The [OhMyThreads documentation](https://juliafolds2.github.io/OhMyThreads.jl/stable/)
-# lists them.
+# `scheduler` also takes a scheduler object, for example
+# `OhMyThreads.DynamicScheduler(; ntasks=2)` to use only two tasks. The [OhMyThreads
+# documentation](https://juliafolds2.github.io/OhMyThreads.jl/stable/) lists them.
 #
 # ## Errors
 #

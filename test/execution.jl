@@ -69,8 +69,8 @@ end
 end
 
 @testitem "Execution: Threaded gives the serial result" tags = [:execution] setup = [Executors] begin
-  using OhMyThreads
   using Tomograph: Threaded
+  using Tomograph.OhMyThreads: DynamicScheduler
   serial = solveit(frames(), Serial())
   @test parent(solveit(frames(), Threaded(over=:frame))) ≈ parent(serial)
   @test parent(solveit(frames(), Threaded(over=(:frame,), scheduler=:static))) ≈ parent(serial)
@@ -78,7 +78,6 @@ end
 end
 
 @testitem "Execution: Threaded rethrows the first error and needs axes" tags = [:execution] setup = [Executors] begin
-  using OhMyThreads
   using Tomograph: Threaded
   @test_throws "block 3 fails" solveit(frames(fail=3), Threaded(over=:frame))
   @test_throws "needs the axes" Threaded(over=())

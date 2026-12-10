@@ -107,7 +107,7 @@ struct Serial <: AbstractExecutor end
     Threaded(; over, scheduler=nothing)
 
 Runs the blocks of the axes `over` (a name or a tuple of names) in parallel tasks with
-OhMyThreads.jl, which must be loaded (`using OhMyThreads`). Naming an axis vouches that everything
+OhMyThreads.jl. Naming an axis vouches that everything
 built outside its block functions, such as an operator captured by the block function, may be used
 by several tasks at once. `scheduler` is an OhMyThreads scheduler or its name (`:dynamic`,
 `:static`, ...); `nothing` uses OhMyThreads' default. All blocks share the context of `solve`. The
@@ -123,10 +123,28 @@ struct Threaded{S} <: AbstractExecutor
 end
 Threaded(; over, scheduler=nothing) = Threaded(over isa Symbol ? (over,) : Tuple(over), scheduler)
 parallelaxes(ex::Threaded) = ex.over
-foreachjob(f, ex::Threaded, jobs, ctx::Context) = threadedforeach(f, ex, jobs, ctx)
-# implemented by the extension for OhMyThreads
-threadedforeach(f, ex, jobs, ctx) =
-  throw(ArgumentError("Threaded runs with OhMyThreads.jl: load it with `using OhMyThreads`"))
+function foreachjob(f, ex::Threaded, jobs, ctx::Context)
+  # all tasks share the context; the flag skips the remaining jobs after the first error
+  w = Worker(1, ctx)
+  failed = Threads.Atomic{Bool}(false)
+  run(job) =
+    failed[] || try
+      f(job, w)
+    catch
+      failed[] = true
+      rethrow()
+    end
+  try
+    if ex.scheduler === nothing
+      OhMyThreads.tforeach(run, jobs)
+    else
+      OhMyThreads.tforeach(run, jobs; scheduler=ex.scheduler)
+    end
+  catch err
+    throwfirst(err)
+  end
+  nothing
+end
 
 # --- The driver ---------------------------------------------------------------------------------
 
