@@ -15,7 +15,6 @@ and the backend interface), `problems/linear/regls/` (the RegularizedLeastSquare
 module Tomograph
 
 using Tomograms: Tomograms, AbstractDomain, ImageDomain
-import RegularizedLeastSquares
 import OhMyThreads
 import CommonSolve: solve, solve!, init
 

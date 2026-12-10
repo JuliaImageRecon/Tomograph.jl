@@ -8,7 +8,7 @@ termranges(q, ranges) = Tuple(ranges)
 termranges(q::OnPart, ranges) = map(n -> ranges[n], q.part)
 
 function rlsterms(bp::BlockProblem, spec::RegLSSpec)
-  n, ranges, basis = unknowns(bp), bp.ranges, bp.term.basis
+  n, ranges, basis = sum(length, bp.ranges), bp.ranges, bp.term.basis
   name = nameof(typeof(spec))
   terms = Any[]
   if foldsL2(spec)
@@ -54,7 +54,7 @@ rlsterm(::PositiveProjection, bp, shape) = RegularizedLeastSquares.PositiveRegul
 rlsterm(c::Projection, bp, shape) = RegularizedLeastSquares.ProjectionRegularization(; projFunc=c.f)
 rlsterm(r::RegularizedLeastSquares.AbstractRegularization, bp, shape) = r
 function rlsterm(q::OnPart, bp, shape)
-  n = unknowns(bp)
+  n = sum(length, bp.ranges)
   mask = zeros(Bool, n)
   for r in termranges(q, bp.ranges)
     mask[r] .= true
@@ -123,7 +123,7 @@ inbasis(reg, B) = RegularizedLeastSquares.TransformedRegularization(reg, B)
 # the plain term with W; with a basis B (image x = B c) the transform is W B, or B alone. Restricted
 # penalties (OnPart) keep their mask and act on the image.
 function rlssplitterms(bp::BlockProblem, ctx::Context)
-  n, ranges, B = unknowns(bp), bp.ranges, bp.term.basis
+  n, ranges, B = sum(length, bp.ranges), bp.ranges, bp.term.basis
   S = storage(ctx)
   reg, trafo = Any[], Any[]
   for q in bp.penalties

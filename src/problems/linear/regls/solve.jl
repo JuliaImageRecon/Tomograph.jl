@@ -224,7 +224,7 @@ splits(::Union{ADMMSpec,SplitBregmanSpec}) = true
 role(q::OnPart) = role(q.term)
 role(q::AbstractPenalty) = q isa L2 ? :fold : :prox
 role(q::Transformed) = role(q.term) in (:fold, :l2) ? :l2 : :prox
-role(::AbstractConstraint) = :projection
+role(::Union{RealProjection,PositiveProjection,Projection}) = :projection
 function role(r::RegularizedLeastSquares.AbstractRegularization)
   T = RegularizedLeastSquares.sinktype(r)
   T <: RegularizedLeastSquares.AbstractProjectionRegularization ? :projection :
