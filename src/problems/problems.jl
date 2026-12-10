@@ -85,28 +85,18 @@ describe(d::JointDomain) = sprint(show, d)
 partsof(d::JointDomain) = d.parts
 partsof(d::AbstractDomain) = (unknown=d,)
 
-# the number of values of every part in one block, without the independent axes
-function blockvalues(parts::NamedTuple, independent)
-  map(parts) do d
-    names, sz = Tomograms.dims(d), size(d)
-    prod((sz[k] for k in eachindex(names) if !(names[k] in independent)); init=1)
-  end
-end
-
-# the dimensions and sizes of every part in a block's unknown, in memory order, without the
-# independent axes
-function blockshapes(parts::NamedTuple, independent)
-  map(parts) do d
-    names, sz = Tomograms.dims(d), size(d)
-    keep = [k for k in eachindex(names) if !(names[k] in independent)]
-    NamedTuple{Tuple(names[keep])}(Tuple(sz[keep]))
-  end
-end
+# the dimensions and sizes of a domain, in memory order
+shape(d) = NamedTuple{Tuple(Tomograms.dims(d))}(Tuple(size(d)))
+# the shape of every part in a block's unknown: without the independent axes
+blockshapes(parts::NamedTuple, independent) =
+  map(d -> (; (n => v for (n, v) in pairs(shape(d)) if !(n in independent))...), parts)
+# the number of values of a block's unknown with these shapes
+blockvalues(shapes) = sum(s -> prod(s; init=1), shapes)
 
 # the range of every part in a block's unknown
-function partranges(lens::NamedTuple)
-  stops = accumulate(+, Tuple(lens))
-  NamedTuple{keys(lens)}(map((s, l) -> (s-l+1):s, stops, Tuple(lens)))
+function partranges(shapes::NamedTuple)
+  lens = map(s -> prod(s; init=1), Tuple(shapes))
+  NamedTuple{keys(shapes)}(map((s, l) -> (s-l+1):s, accumulate(+, lens), lens))
 end
 
 partname(xdomain, name) = xdomain isa JointDomain ? "part $name of the unknown" : "the domain of the unknown"
@@ -114,9 +104,9 @@ partname(xdomain, name) = xdomain isa JointDomain ? "part $name of the unknown" 
 # an independent axis with n blocks must be in every part, with length n
 function checkaxis(xdomain, a::Symbol, n::Integer)
   for (name, d) in pairs(partsof(xdomain))
-    k = findfirst(==(a), Tomograms.dims(d))
-    k === nothing && throw(ArgumentError("the blocks are split along $a, which $(partname(xdomain, name)) lacks"))
-    N = size(d)[k]
+    s = shape(d)
+    haskey(s, a) || throw(ArgumentError("the blocks are split along $a, which $(partname(xdomain, name)) lacks"))
+    N = s[a]
     n == N || throw(DimensionMismatch("axis $a has $n blocks and length $N in $(partname(xdomain, name))"))
   end
 end

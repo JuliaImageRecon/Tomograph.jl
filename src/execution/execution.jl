@@ -121,12 +121,12 @@ Runs all blocks one after another in the calling task.
 struct Serial <: AbstractExecutor end
 
 """
-    Threaded(; over, scheduler=nothing)
+    Threaded(; over, scheduler=:dynamic)
 
 Runs the blocks of the axes `over` (a name or a tuple of names) in parallel tasks with
 OhMyThreads.jl, on the threads Julia was started with (`julia --threads=N`). See
 [`parallelaxes`](@ref) for what naming an axis requires. `scheduler` is an OhMyThreads scheduler or
-its name (`:dynamic`, `:static`, ...); `nothing` uses OhMyThreads' default. All blocks share the
+its name (`:dynamic`, `:static`, `:greedy`, ...), by default OhMyThreads' default. All blocks share the
 context of `solve`. The first error stops the remaining blocks and is rethrown.
 """
 struct Threaded{S} <: AbstractExecutor
@@ -137,7 +137,7 @@ struct Threaded{S} <: AbstractExecutor
     new{S}(over, scheduler)
   end
 end
-Threaded(; over, scheduler=nothing) = Threaded(over isa Symbol ? (over,) : Tuple(over), scheduler)
+Threaded(; over, scheduler=:dynamic) = Threaded(over isa Symbol ? (over,) : Tuple(over), scheduler)
 parallelaxes(ex::Threaded) = ex.over
 function foreachjob(f, ex::Threaded, jobs, ctx::Context)
   # all tasks share the context; the flag skips the remaining jobs after the first error
@@ -151,11 +151,7 @@ function foreachjob(f, ex::Threaded, jobs, ctx::Context)
       rethrow()
     end
   try
-    if ex.scheduler === nothing
-      OhMyThreads.tforeach(run, jobs)
-    else
-      OhMyThreads.tforeach(run, jobs; scheduler=ex.scheduler)
-    end
+    OhMyThreads.tforeach(run, jobs; scheduler=ex.scheduler)
   catch err
     throwfirst(err)
   end

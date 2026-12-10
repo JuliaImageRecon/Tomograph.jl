@@ -107,3 +107,8 @@ end
   # with an orthogonal basis the same image as without (equal in exact arithmetic; the CG iterates round differently)
   @test parent(img) ≈ parent(solveit(plain)) rtol = 1e-3
 end
+
+@testitem "Blocks: a data term is not a penalty" tags = [:blocks] setup = [Frames] begin
+  @test_throws "is not a penalty" LinearInverseProblem(xdom, Blocks(:frame, DataTerm(A=S, b=u[:, 1]), L);
+                                                       penalties=[DataTerm(A=S, b=u[:, 1])])
+end

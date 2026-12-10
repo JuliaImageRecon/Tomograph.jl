@@ -38,21 +38,16 @@ function DataTerm(; A=nothing, AHA=nothing, b=nothing, AHb=nothing, basis=nothin
   (A === nothing && AHA === nothing) && throw(ArgumentError("a data term needs A or AHA"))
   (b === nothing && AHb === nothing) && throw(ArgumentError("a data term needs b or AHb"))
   (A === nothing && b !== nothing) && throw(ArgumentError("b without A: give AHb = A^H b instead"))
-  if basis !== nothing
-    n = A !== nothing ? size(A, 2) : size(AHA, 2)
-    n == size(basis, 2) ||
-      throw(DimensionMismatch("A works on $n coefficients, the basis has $(size(basis, 2))"))
-  end
-  if x0 !== nothing
-    n = A !== nothing ? size(A, 2) : size(AHA, 2)
-    length(x0) == n ||
-      throw(DimensionMismatch("x0 has $(length(x0)) values, the solver's variable $n"))
-  end
+  n = size(something(A, AHA), 2)
+  basis === nothing || n == size(basis, 2) ||
+    throw(DimensionMismatch("A works on $n coefficients, the basis has $(size(basis, 2))"))
+  x0 === nothing || length(x0) == n ||
+    throw(DimensionMismatch("x0 has $(length(x0)) values, the solver's variable $n"))
   DataTerm(A, AHA, b, AHb, basis, x0)
 end
 
 # the number of image values of a block
-unknowns(t::DataTerm) = t.basis !== nothing ? size(t.basis, 1) : t.A !== nothing ? size(t.A, 2) : size(t.AHA, 2)
+unknowns(t::DataTerm) = t.basis !== nothing ? size(t.basis, 1) : size(something(t.A, t.AHA), 2)
 
 function Base.show(io::IO, t::DataTerm)
   parts = String[]
@@ -103,7 +98,7 @@ function LinearInverseProblem(xdomain::Union{AbstractDomain,JointDomain}, blocks
     checkaxis(xdomain, a, n)
   end
   t = knownterm(blocks)
-  t === nothing || checkterm(t, xdomain, ind, "a block")
+  t === nothing || checkblock(t, xdomain, ind, "a block")
   penalties, constraints = Tuple(penalties), Tuple(constraints)
   foreach(q -> checkterm(q, Union{AbstractPenalty,Transformed}, "penalty", xdomain), penalties)
   foreach(q -> checkterm(q, AbstractConstraint, "constraint", xdomain), constraints)
@@ -111,10 +106,11 @@ function LinearInverseProblem(xdomain::Union{AbstractDomain,JointDomain}, blocks
 end
 
 # the data term of a block against the unknown without the independent axes ind
-function checkterm(t::DataTerm, xdomain, ind, which)
-  nx = sum(blockvalues(partsof(xdomain), keys(ind)))
+function checkblock(t::DataTerm, xdomain, ind, which)
+  nx = blockvalues(blockshapes(partsof(xdomain), keys(ind)))
   m = unknowns(t)
-  m == nx || throw(DimensionMismatch("$which: the data term has $m image values, the unknown without $(join(keys(ind), ", ")) has $nx"))
+  m == nx || throw(DimensionMismatch("$which: the data term has $m image values, " *
+                                     "the unknown without $(join(keys(ind), ", ")) has $nx"))
 end
 
 function Base.show(io::IO, p::LinearInverseProblem)
@@ -156,20 +152,17 @@ struct BlockProblem{T<:DataTerm,P<:Tuple,C<:Tuple,R<:NamedTuple,S<:NamedTuple}
   shapes::S
 end
 
-# the number of values of the block's unknown
-unknowns(bp::BlockProblem) = last(last(Tuple(bp.ranges)))
-
 function solveleaf!(out, p::LinearInverseProblem, spec::AbstractLinearSolverSpec, t::DataTerm, i::NamedTuple,
                     ctx::Context, callbacks)
-  checkterm(t, p.xdomain, i, "block $i")
+  checkblock(t, p.xdomain, i, "block $i")
   parts = partsof(p.xdomain)
-  bp = BlockProblem(t, p.penalties, p.constraints, partranges(blockvalues(parts, keys(i))),
-                    blockshapes(parts, keys(i)))
+  shapes = blockshapes(parts, keys(i))
+  bp = BlockProblem(t, p.penalties, p.constraints, partranges(shapes), shapes)
   x = solve!(init(bp, spec; ctx); callbacks=callbacks === nothing ? nothing : callbacks(i))
   x = t.basis === nothing ? x : t.basis * x
   # the result lives in host memory: copy a solution from a device once
   x = x isa Array ? x : Array(x)
-  n = unknowns(bp)
+  n = sum(length, bp.ranges)
   length(x) == n || throw(DimensionMismatch("block $i: the solution has $(length(x)) values, the unknown $n"))
   for (k, r) in pairs(bp.ranges)
     writeblock!(out[k], parts[k], i, view(x, r))

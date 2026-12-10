@@ -87,6 +87,11 @@ end
     DataTerm(A=A(1), b=data[:, 1, 1])
   end)) isa ArgumentError
   @test expanderror(:(Tomograph.@independent z in 1:2)) isa ArgumentError
+  # without @independent there is no block whose context @storage could use
+  err = expanderror(:(@blocks begin
+    DataTerm(A=A(1), b=convert(@storage, data[:, 1, 1]))
+  end))
+  @test err isa ArgumentError && occursin("after the first @independent", err.msg)
   # block indices start at 1
   @test_throws ArgumentError @blocks begin
     @independent z in 0:1

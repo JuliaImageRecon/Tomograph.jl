@@ -93,18 +93,16 @@ end
 
 # --- the expansion ------------------------------------------------------------------------------
 
-ismarker(ex) = Meta.isexpr(ex, :macrocall) && ex.args[1] in (Symbol("@independent"), GlobalRef(@__MODULE__, Symbol("@independent")))
+ismarker(ex) =
+  Meta.isexpr(ex, :macrocall) && ex.args[1] in (Symbol("@independent"), GlobalRef(@__MODULE__, Symbol("@independent")))
 
 function blocksbody(body; outer::Bool=true)
   stmts = Meta.isexpr(body, :block) ? body.args : Any[body]
   i = findfirst(ismarker, stmts)
-  if i === nothing
-    return Expr(:block, map(qualify, stmts)...)
-  end
-  pre = stmts[1:i-1]
-  for s in pre
-    outer && usesctx(s) && throw(ArgumentError("@storage and @context need the context of a block: use them after the first @independent"))
-  end
+  pre = i === nothing ? stmts : stmts[1:i-1]
+  outer && any(usesctx, pre) &&
+    throw(ArgumentError("@storage and @context need the context of a block: use them after the first @independent"))
+  i === nothing && return Expr(:block, map(qualify, stmts)...)
   var, range, names = parsemarker(stmts[i])
   inner = blocksbody(Expr(:block, stmts[i+1:end]...); outer=false)
   f = Expr(:->, Expr(:tuple, var, CTX), inner)
@@ -138,16 +136,16 @@ function blockcount(r::AbstractUnitRange{<:Integer})
 end
 blockcount(r) = throw(ArgumentError("block indices are a range 1:n, got $r"))
 
-# whether an expression uses the context
+# whether an expression is @storage or @context, or uses them
+isctxmacro(ex) = Meta.isexpr(ex, :macrocall) && ex.args[1] in (Symbol("@storage"), Symbol("@context"))
 usesctx(ex) = false
-usesctx(ex::Expr) = (Meta.isexpr(ex, :macrocall) && ex.args[1] in (Symbol("@storage"), Symbol("@context"))) ||
-                    any(usesctx, ex.args)
+usesctx(ex::Expr) = isctxmacro(ex) || any(usesctx, ex.args)
 
 # @storage and @context in the body refer to Tomograph's macros, also where the caller has not
 # imported them
 qualify(ex) = ex
 function qualify(ex::Expr)
-  if Meta.isexpr(ex, :macrocall) && ex.args[1] in (Symbol("@storage"), Symbol("@context"))
+  if isctxmacro(ex)
     return Expr(:macrocall, GlobalRef(@__MODULE__, ex.args[1]), ex.args[2:end]...)
   end
   ismarker(ex) && throw(ArgumentError("@independent must be a statement of the body, not inside another expression"))
