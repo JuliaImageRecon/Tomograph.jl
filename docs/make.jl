@@ -37,6 +37,7 @@ makedocs(;
       "Reconstruct Coupled Values" => "generated/tutorials/coupled.md",
       "Choose Penalties and Constraints" => "generated/tutorials/penalties.md",
       "Reconstruct from Few Samples" => "generated/tutorials/compressed.md",
+      "Reconstruct in Parallel" => "generated/tutorials/parallel.md",
     ],
     "How-To Guides" => [
       "Modality" => [
@@ -51,18 +52,18 @@ makedocs(;
       ],
       "Problems" => [
         "Reconstruct Unknowns of Several Parts" => "generated/howto/joint.md",
-        "Chain Problems" => "generated/howto/chain.md",
         "Use Terms of the Backend" => "generated/howto/backend.md",
         "Write Blocks with Macros" => "generated/howto/macros.md",
       ],
       "Execution" => [
         "Run on the GPU" => "generated/howto/gpu.md",
         "Share or Copy Operators Across Blocks" => "generated/howto/sharing.md",
+        "Write an Executor" => "generated/howto/executor.md",
       ],
     ],
     "Explanation" => [
       "Tomography and Inverse Problems" => "generated/explanation/tomography.md",
-      "Modalities, Problems and Backends" => "generated/explanation/architecture.md",
+      "Modalities, Problems, Backends and Executors" => "generated/explanation/architecture.md",
       "Independent and Coupled Values" => "generated/explanation/independence.md",
     ],
     "Reference" => [

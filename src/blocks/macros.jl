@@ -28,7 +28,8 @@ end
 Each `@independent name in 1:n` (or `name in 1:n => dataname`) starts an axis; the statements
 after it run once per block of that axis, so what is computed before an inner `@independent` is
 shared by its blocks. The ranges are block indices and start at 1. The last expression is the
-[`DataTerm`](@ref) of a block. Statements before the first `@independent` run once.
+[`DataTerm`](@ref) of a block. Statements before the first `@independent` run once. A body without
+`@independent` gives that data term itself, not `Blocks`.
 
 [`@storage`](@ref) gives the storage type of the hidden context and [`@context`](@ref) the context
 itself, to pass it to helper functions. The expansion is `Blocks(:z => :slice, n) do z, __ctx__ ...

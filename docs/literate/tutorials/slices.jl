@@ -78,4 +78,26 @@ reco = Tomograph.solve(LinearInverseProblem(xdomain, blocks; penalties=[Penalty(
                         ctx, eltype=Float32)
 images_figure(["slice $z, $(length(views(z))) views" => parent(reco)[:, :, z] for z in 1:nz]; colorrange=(0, 0.4), px=200) #hide
 
+# ## The whole stack as one operator
+#
+# Blocks are a choice, not a requirement of Tomograph. CTOperators also projects the whole volume
+# at once: a detector with four rows 8 mm apart sees one slice per row, because parallel rays never
+# cross from one slice into the next. With this operator the problem has a single data term, and
+# all slices are solved together in one solver run.
+
+scan3d = parallel_beam(; angles=range(0, pi, 181)[1:180], nu=192, nv=nz, du=1.0, dv=8.0)
+A3 = JosephProjector(volume, scan3d)
+b3 = A3 * truth
+b3 .+= 0.01f0 * maximum(b3) .* randn(Float32, size(b3))
+whole = LinearInverseProblem(xdomain, DataTerm(A=A3, AHA=normalOperator(A3), b=vec(b3));
+                             penalties=[Penalty(L2(1.0))])
+reco3 = Tomograph.solve(whole, CGNRSpec(; iterations=30); ctx, eltype=Float32)
+images_figure(["slice $z, one operator" => parent(reco3)[:, :, z] for z in 1:nz]; colorrange=(0, 0.4), px=200) #hide
+
+# The images are the same quality. The difference is in how the work is organized: blocks solve
+# small problems one at a time and can run in parallel ([Reconstruct in Parallel](@ref)), and each
+# stops after its own iterations; one operator keeps the whole volume in memory and lets the
+# solver treat it as one problem. For a cone-beam scan, where rays do cross slices, only the
+# second is correct.
+#
 # [Reconstruct a Time Series](@ref) splits along time instead, and writes the blocks as a loop.

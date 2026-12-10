@@ -37,14 +37,17 @@ abstract type AbstractConstraint end
 """
     RealProjection()
 
-Projects the unknown onto real values in every iteration.
+Constrains the unknown to real values. Solvers apply it as a projection: proximal and row-action
+solvers (FISTA, Kaczmarz) in every iteration, CGNR once after its last iteration.
 """
 struct RealProjection <: AbstractConstraint end
 
 """
     PositiveProjection()
 
-Projects the unknown onto nonnegative real values in every iteration (also takes the real part).
+Constrains the unknown to nonnegative real values (the projection also takes the real part).
+Applied as for [`RealProjection`](@ref): in every iteration of FISTA and Kaczmarz, once after the
+last iteration of CGNR.
 """
 struct PositiveProjection <: AbstractConstraint end
 

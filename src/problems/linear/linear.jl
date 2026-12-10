@@ -9,11 +9,14 @@ type the backend accepts. The unknown of the block is a flat vector in the memor
 problem's domain without the independent axes; `b` is in the row order of `A`.
 
 What must be given depends on the solver: a solver that needs `A` (Kaczmarz) needs `A` and `b`; a
-solver on the normal equations (CGNR) accepts `AHA` and `AHb` alone.
+solver on the normal equations (CGNR, FISTA) accepts `AHA` and `AHb` alone. Without `AHA`, the
+backend forms `A' * A`, once per block; give `AHA` when a cheaper normal operator exists or the
+blocks share one.
 
 With `basis = B`, `A` (and `AHA`, `AHb`) work on the coefficients `c` of the block's image in the
 basis `B`: the image is `x = B c`. Penalties stay on the image; Tomograph maps them through `B`, solves
-for `c` and returns `B c`. The backend may require an orthogonal `B` (RegularizedLeastSquares does).
+for `c` and returns `B c`. RegularizedLeastSquares requires an orthogonal `B`, which nothing checks:
+with another basis, penalties and constraints are wrong without a warning.
 """
 struct DataTerm{A,H,B,G,Q}
   A::A
@@ -65,9 +68,9 @@ Penalties are [`Penalty`](@ref) terms, constraints [`RealProjection`](@ref) or
 [`PositiveProjection`](@ref); both lists also take terms of the backend (a RegularizedLeastSquares
 regularization), which are passed through. [`OnPart`](@ref) restricts any of them to parts.
 
-Building the problem calls no block function: it checks what is known without, the axes of shared
-and indexed blocks and of the outermost built ones; the rest is checked block by block in
-[`solve`](@ref).
+Building the problem calls no block function. It checks what is known without one: the axes down
+to and including the first built blocks on each path, and the data terms of shared and indexed
+blocks. The rest is checked block by block in [`solve`](@ref).
 """
 struct LinearInverseProblem{X,B,P<:Tuple,C<:Tuple} <: AbstractInverseProblem
   xdomain::X

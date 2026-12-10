@@ -45,7 +45,11 @@ builds[]
 # ## Operators with state
 #
 # Many operators keep buffers for their products, so two products with the same operator must not
-# run at the same time. Today Tomograph solves the blocks one after another, and a shared
-# operator is safe. When blocks run in parallel, a shared operator must be safe to use from
-# several tasks at once, or each block must get its own copy. Which one is cheaper, and whether an
-# operator is safe, only the modality knows; Tomograph will not copy or lock operators for it.
+# run at the same time. With the default executor `Serial()` the blocks run one after another, and
+# a shared operator is safe. An executor that runs the blocks of an axis in parallel, such as
+# `Threaded(over=:frame)`, runs the block functions of that axis in several tasks at once. An
+# operator built inside the block function is then private to its block; an operator captured
+# from outside is used by all tasks together, and must be safe for that. Naming the axis in the
+# executor is the promise that it is. Tomograph does not copy or lock operators: whether a copy or
+# a lock is cheaper, and whether an operator is safe at all, only the package that built it knows.
+# [Reconstruct in Parallel](@ref) shows both cases.

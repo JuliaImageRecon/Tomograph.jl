@@ -145,7 +145,9 @@ allocate(::Type{T}, d::AbstractDomain) where {T} = zeros(T, size(d))
 
 Solves the problem with the solver of `spec`, block by block. Returns the solution on the domain of
 the unknown (a `Tomogram` for an `ImageDomain`, see [`Tomograph.allocate`](@ref)), or for a
-[`JointDomain`](@ref) a `NamedTuple` with one per part. The loops follow the nesting of the blocks: an
+[`JointDomain`](@ref) a `NamedTuple` with one per part. `eltype` is the element type of the result:
+the default `ComplexF64` suits complex data such as MRI's; real problems such as CT pass `Float32` or
+`Float64`. The loops follow the nesting of the blocks: an
 outer block is built once for all of its inner blocks. The `executor` runs the blocks of the axes
 it names in parallel ([`parallelaxes`](@ref)); the others run in order.
 """
@@ -173,7 +175,8 @@ end
 
 function run!(out, p, spec, leaf, i::NamedTuple, ctx::Context, ex::AbstractExecutor)
   for a in parallelaxes(ex)
-    haskey(i, a) || throw(ArgumentError("the executor runs the blocks along $a in parallel, but the problem has no blocks along $a"))
+    haskey(i, a) ||
+      throw(ArgumentError("the executor runs the blocks along $a in parallel, but the problem has no blocks along $a"))
   end
   solveleaf!(out, p, spec, leaf, i, ctx)
 end

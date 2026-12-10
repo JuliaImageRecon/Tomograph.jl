@@ -19,7 +19,7 @@ CGNRSpec(; iterations::Integer=10, normalizeReg::Normalization=NoNormalization()
 """
     KaczmarzSpec(; iterations=10, normalizeReg=NoNormalization())
 
-Kaczmarz' method (RegularizedLeastSquares' `Kaczmarz`). Needs `A` and `b`. Allows `L2` penalties,
+Kaczmarz's method (RegularizedLeastSquares' `Kaczmarz`). Needs `A` and `b`. Allows `L2` penalties,
 also with different weights per part (all positive; then without or with system matrix based
 normalization), and projections. `normalizeReg` as for [`CGNRSpec`](@ref).
 """
@@ -27,7 +27,8 @@ struct KaczmarzSpec{N<:Normalization} <: RegLSSpec
   iterations::Int
   normalizeReg::N
 end
-KaczmarzSpec(; iterations::Integer=10, normalizeReg::Normalization=NoNormalization()) = KaczmarzSpec(iterations, normalizeReg)
+KaczmarzSpec(; iterations::Integer=10, normalizeReg::Normalization=NoNormalization()) =
+  KaczmarzSpec(iterations, normalizeReg)
 
 """
     FISTASpec(; iterations=50, normalizeReg=NoNormalization())
@@ -62,7 +63,8 @@ function check(p::LinearInverseProblem, spec::RegLSSpec)
   if foldsL2(spec)
     for q in p.penalties
       isl2(q) || isbackendterm(q) || (q isa OnPart && isbackendterm(q.term)) ||
-        throw(ArgumentError("$name allows plain L2 penalties only; for other penalties, such as L1 or a penalty with a transform, use FISTASpec"))
+        throw(ArgumentError("$name allows plain L2 penalties only; for other penalties, such as L1 or a penalty " *
+                            "with a transform, use FISTASpec"))
     end
   else
     length(p.penalties) <= 1 || throw(ArgumentError("$name allows one penalty, got $(length(p.penalties))"))

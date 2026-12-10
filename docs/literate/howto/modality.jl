@@ -10,7 +10,7 @@
 # 3. **The problem**: which axes are independent, which penalties, which solver.
 # 4. **The result**: post-processing and returning a `Tomogram`.
 #
-# [Modalities, Problems and Backends](@ref) explains why the work is divided like this.
+# [Modalities, Problems, Backends and Executors](@ref) explains why the work is divided like this.
 
 using Tomograph, Tomograms, CTOperators, LinearOperatorCollection
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
@@ -109,5 +109,10 @@ images_figure(["z = $(Tomograms.axiscoords(geometry(reco), 3)[z]) mm" => reco[z=
 # penalties, constraints and a solver spec.
 #
 # **The result.** `solve` returns a `Tomogram` on the domain. Post-processing stays with the
-# package: taking the real part, scaling to physical units, adding metadata. Several problems in
-# a row are the package's code too ([Chain Problems](@ref)).
+# package: taking the real part, scaling to physical units, adding metadata. If one
+# reconstruction feeds the next, the package calls `solve` twice.
+#
+# **The executor.** The package also knows whether its operators may be used by several tasks at
+# once, so it chooses the executor and passes it to `solve`, for example `Threaded(over=:z)` for a
+# stack of slices ([Reconstruct in Parallel](@ref)). Its users only choose how many threads or
+# devices to use.

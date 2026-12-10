@@ -47,7 +47,7 @@ A problem split along the independent axis `name` into `n` blocks. The function 
 block `k`: a [`DataTerm`](@ref), or `Blocks` along the next axis. What the function computes
 before an inner `Blocks` is shared by all blocks of that inner axis. A part that is the same for
 every index is given directly, a vector lists one per index. The axis may have another name in the
-data (`:z => :slice`); Tomograph uses it in messages only.
+data (`:z => :slice`); Tomograph only shows it when printing the blocks.
 """
 struct Blocks{X,B,Bl<:AbstractBlocks}
   blocks::Bl

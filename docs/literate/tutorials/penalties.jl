@@ -5,7 +5,8 @@
 # tutorial reconstructs a CT slice from 45 noisy views with different choices.
 
 using Tomograph, Tomograms, CTOperators, LinearOperatorCollection
-using Tomograph: Context, DataTerm, LinearInverseProblem, Penalty, L2, PositiveProjection, CGNRSpec
+using Tomograph: Context, DataTerm, LinearInverseProblem, Penalty, L2, PositiveProjection, CGNRSpec,
+                 FISTASpec
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
 using Random
@@ -47,11 +48,16 @@ images_figure(["no penalty" => plain, "λ = 10" => good, "λ = 200" => large]; t
 
 # ## A constraint
 #
-# Attenuation is never negative. [`PositiveProjection`](@ref Tomograph.PositiveProjection) projects
-# the image onto nonnegative values in every iteration:
+# Attenuation is never negative. [`PositiveProjection`](@ref Tomograph.PositiveProjection) says so.
+# How much it helps depends on the solver. CGNR can only project once, after its last iteration,
+# which just cuts off the negative values. FISTA projects in every iteration, so the
+# constraint shapes the whole reconstruction:
 
-positive = solveit(penalties=[Penalty(L2(10.0))], constraints=[PositiveProjection()])
-images_figure(["λ = 10" => good, "λ = 10, nonnegative" => positive]; truth=Tomogram(truth, grid), colorrange=(0, 0.4)) #hide
+problem = LinearInverseProblem(xdomain, term; penalties=[Penalty(L2(10.0))], constraints=[PositiveProjection()])
+cut = Tomograph.solve(problem, CGNRSpec(; iterations=50); ctx, eltype=Float32)
+positive = Tomograph.solve(problem, FISTASpec(; iterations=100); ctx, eltype=Float32)
+images_figure(["λ = 10" => good, "CGNR, nonnegative" => cut, "FISTA, nonnegative" => positive]; #hide
+              truth=Tomogram(truth, grid), colorrange=(0, 0.4)) #hide
 
 # ## Other penalties
 #
