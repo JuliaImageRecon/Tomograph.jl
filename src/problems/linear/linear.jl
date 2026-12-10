@@ -49,16 +49,12 @@ end
 # the number of image values of a block
 unknowns(t::DataTerm) = t.basis !== nothing ? size(t.basis, 1) : size(something(t.A, t.AHA), 2)
 
-function Base.show(io::IO, t::DataTerm)
-  parts = String[]
-  t.A === nothing || push!(parts, "A: $(join(size(t.A), "\u00d7"))")
-  t.AHA === nothing || push!(parts, "AHA: $(join(size(t.AHA), "\u00d7"))")
-  t.b === nothing || push!(parts, "b: $(length(t.b))")
-  t.AHb === nothing || push!(parts, "AHb: $(length(t.AHb))")
-  t.basis === nothing || push!(parts, "basis: $(join(size(t.basis), "\u00d7"))")
-  t.x0 === nothing || push!(parts, "x0: $(length(t.x0))")
-  print(io, "DataTerm(", join(parts, ", "), ")")
+# the sizes of what a data term holds, such as "A 40x30, b 40"
+function termsizes(t::DataTerm)
+  given = filter(n -> getfield(t, n) !== nothing, fieldnames(DataTerm))
+  join(("$n $(join(size(getfield(t, n)), "\u00d7"))" for n in given), ", ")
 end
+Base.show(io::IO, t::DataTerm) = print(io, "DataTerm(", termsizes(t), ")")
 
 """
     LinearInverseProblem(xdomain, blocks; penalties=(), constraints=())
@@ -118,9 +114,17 @@ function Base.show(io::IO, p::LinearInverseProblem)
 end
 
 function Base.show(io::IO, ::MIME"text/plain", p::LinearInverseProblem)
-  println(io, "LinearInverseProblem")
-  println(io, "  unknown:     ", describe(p.xdomain))
-  print(io, "  data:        ", p.blocks)
+  print(io, "LinearInverseProblem\n  unknown:     ", describe(p.xdomain))
+  t = p.blocks isa Blocks ? knownterm(p.blocks) : p.blocks
+  if p.blocks isa Blocks
+    levels = knownlevels(p.blocks)
+    shapes = blockshapes(partsof(p.xdomain), first.(levels))
+    print(io, "\n  blocks:      ", axesline(p.blocks), "\n  per block:   ",
+          join(((length(shapes) == 1 ? "" : "$n: ") * describe(s) for (n, s) in pairs(shapes)), "; "))
+    # the blocks of a block function are only known when it runs
+    t === nothing && print(io, ", unless the block function of $(first(last(levels))) splits further")
+  end
+  t === nothing || print(io, "\n  data term:   ", t isa DataTerm ? termsizes(t) : repr(t))
   isempty(p.penalties) || print(io, "\n  penalties:   ", join(map(repr, p.penalties), ", "))
   isempty(p.constraints) || print(io, "\n  constraints: ", join(map(repr, p.constraints), ", "))
 end

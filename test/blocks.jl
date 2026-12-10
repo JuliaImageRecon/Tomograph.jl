@@ -27,7 +27,7 @@ end
     end
   end
   @test Tomograph.independentaxes(nested, ctx) == (z=2, repetition=3)
-  @test sprint(show, nested) == "Blocks(:z => :slice, 2, built)"
+  @test sprint(show, nested) == "Blocks: z (2, slice in the data)"
   @test_throws ArgumentError Blocks(:frame, [DataTerm(A=S, b=u[:, 1])], 2)
   @test_throws ArgumentError Blocks(:frame, DataTerm(A=S, b=u[:, 1]), 0)
   @test_throws ArgumentError DataTerm(b=u[:, 1])
@@ -111,4 +111,22 @@ end
 @testitem "Blocks: a data term is not a penalty" tags = [:blocks] setup = [Frames] begin
   @test_throws "is not a penalty" LinearInverseProblem(xdom, Blocks(:frame, DataTerm(A=S, b=u[:, 1]), L);
                                                        penalties=[DataTerm(A=S, b=u[:, 1])])
+end
+
+@testitem "Blocks: the problem as text" tags = [:blocks] setup = [Frames] begin
+  term = DataTerm(A=S, b=u[:, 1])
+  text(p) = sprint(show, MIME("text/plain"), p)
+  # shared blocks are known without a block function: all axes, the block's unknown and its data term
+  shared = LinearInverseProblem(xdom, Blocks(:frame => :repetition, term, L); penalties=[L2(1.0)])
+  @test text(shared) == """
+    LinearInverseProblem
+      unknown:     4\u00d73\u00d72\u00d72\u00d75 on (x, y, z, contrast, frame)
+      blocks:      frame (5, repetition in the data)
+      per block:   4\u00d73\u00d72\u00d72 on (x, y, z, contrast)
+      data term:   A 60\u00d748, b 60
+      penalties:   L2(1.0)"""
+  # a block function may split further: neither its inner axes nor its data term are known
+  built = LinearInverseProblem(xdom, Blocks((f, ctx) -> term, :frame, L))
+  @test occursin("unless the block function of frame splits further", text(built))
+  @test !occursin("data term", text(built))
 end

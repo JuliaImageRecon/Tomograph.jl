@@ -36,7 +36,7 @@ end
     @independent z in 1:2 => :slice
     DataTerm(A=A(z), b=data[:, z, 1])
   end
-  @test sprint(show, b2) == "Blocks(:z => :slice, 2, built)"
+  @test sprint(show, b2) == "Blocks: z (2, slice in the data)"
   # no axis: the data term itself
   @test (@blocks DataTerm(A=A(1), b=data[:, 1, 1])) isa DataTerm
 end

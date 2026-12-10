@@ -64,13 +64,12 @@ xname(::Blocks{X}) where {X} = X
 bname(::Blocks{X,B}) where {X,B} = B
 blocklength(b::Blocks) = blocklength(b.blocks)
 
-# the axes and the first leaf known without calling a block function: shared and indexed blocks
-# are looked into, built blocks are not
-knownaxes(leaf) = NamedTuple()
-function knownaxes(b::Blocks)
-  ax = NamedTuple{(xname(b),)}((blocklength(b),))
-  b.blocks isa BuiltBlocks ? ax : merge(ax, knownaxes(firstpart(b.blocks)))
-end
+# the axes (name, name in the data, number of blocks) and the first leaf known without calling a block
+# function: shared and indexed blocks are looked into, built blocks are not
+knownlevels(leaf) = []
+knownlevels(b::Blocks) =
+  [(xname(b), bname(b), blocklength(b)); b.blocks isa BuiltBlocks ? [] : knownlevels(firstpart(b.blocks))]
+knownaxes(b) = (; (x => n for (x, _, n) in knownlevels(b))...)
 knownterm(leaf) = leaf
 knownterm(b::Blocks) = b.blocks isa BuiltBlocks ? nothing : knownterm(firstpart(b.blocks))
 firstpart(b::SharedBlocks) = b.part
@@ -87,8 +86,7 @@ independentaxes(leaf, ctx::Context) = NamedTuple()
 independentaxes(b::Blocks, ctx::Context) =
   merge(NamedTuple{(xname(b),)}((blocklength(b),)), independentaxes(block(b.blocks, 1, ctx), ctx))
 
-function Base.show(io::IO, b::Blocks)
-  name = xname(b) == bname(b) ? repr(xname(b)) : "$(repr(xname(b))) => $(repr(bname(b)))"
-  how = b.blocks isa SharedBlocks ? "shared" : b.blocks isa IndexedBlocks ? "indexed" : "built"
-  print(io, "Blocks(", name, ", ", blocklength(b), ", ", how, ")")
-end
+# the known axes from the outside in, such as "z (3, slice in the data) -> repetition (2)"
+axesline(b) = join(("$x ($n$(x == d ? "" : ", $d in the data"))" for (x, d, n) in knownlevels(b)), " \u2192 ")
+
+Base.show(io::IO, b::Blocks) = print(io, "Blocks: ", axesline(b))

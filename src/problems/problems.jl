@@ -77,9 +77,10 @@ function Base.show(io::IO, d::JointDomain)
   print(io, "JointDomain(", join(("$n: $(join(Tomograms.dims(p), ", "))" for (n, p) in pairs(d.parts)), "; "), ")")
 end
 
-# a domain in one line: its size and the names of its dimensions
-describe(d::AbstractDomain) = "$(join(size(d), "\u00d7")) on ($(join(Tomograms.dims(d), ", ")))"
+# a domain, or a shape, in one line: its size and the names of its dimensions
+describe(d::AbstractDomain) = describe(shape(d))
 describe(d::JointDomain) = sprint(show, d)
+describe(s::NamedTuple) = isempty(s) ? "1 value" : "$(join(Tuple(s), "\u00d7")) on ($(join(keys(s), ", ")))"
 
 # the parts of the unknown; a single domain is the only part
 partsof(d::JointDomain) = d.parts
