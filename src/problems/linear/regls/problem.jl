@@ -59,3 +59,28 @@ end
 # a term on the image x = B c as a term on the coefficients c
 inbasis(reg, ::Nothing) = reg
 inbasis(reg, B) = RegularizedLeastSquares.TransformedRegularization(reg, B)
+
+# The terms of a solver that splits off every penalty with its own transform (ADMM, SplitBregman):
+# the penalties with their transforms `regTrafo`, and the projections. A penalty of a transform W is
+# the plain term with W; with a basis B (image x = B c) the transform is W B, or B alone. Restricted
+# penalties (OnPart) keep their mask and act on the image.
+function rlssplitterms(bp::BlockProblem, ctx::Context)
+  n, ranges, B = unknowns(bp), bp.ranges, bp.term.basis
+  S = storage(ctx)
+  reg, trafo = Any[], Any[]
+  for q in bp.penalties
+    if role(q) == :projection
+      push!(reg, inbasis(rlsterm(q, n, ranges), B))
+    elseif q isa Penalty && q.transform !== nothing
+      push!(reg, rlspenalty(q.term))
+      push!(trafo, B === nothing ? q.transform : q.transform * B)
+    else
+      push!(reg, rlsterm(q, n, ranges))
+      push!(trafo, B === nothing ? RegularizedLeastSquares.opEye(eltype(S), n; S) : B)
+    end
+  end
+  for q in bp.constraints
+    push!(reg, inbasis(rlsterm(q, n, ranges), B))
+  end
+  identity.(reg), identity.(trafo)
+end

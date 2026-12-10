@@ -3,61 +3,211 @@
 const NoNormalization = RegularizedLeastSquares.NoNormalization
 const Normalization = RegularizedLeastSquares.AbstractRegularizationNormalization
 
+# Every field of a spec is a keyword of its solver, under the same name and with the same default;
+# `nothing` stands for a default the solver computes from the operator (such as `rho` and `relTol`)
+# and is not passed on.
+
+const NORMALIZE_DOC = """`normalizeReg` is RegularizedLeastSquares' normalization of the penalty weights (`NoNormalization()`,
+`MeasurementBasedNormalization()`, `SystemMatrixBasedNormalization()`), computed per block."""
+
 """
-    CGNRSpec(; iterations=10, normalizeReg=NoNormalization())
+    CGNRSpec(; iterations=10, normalizeReg=NoNormalization(), relTol=nothing)
 
 Conjugate gradients on the normal equations (RegularizedLeastSquares' `CGNR`). Needs `AHA` or `A`,
-and `b` or `AHb`. Allows `L2` penalties with one weight for the whole unknown, and projections.
-`normalizeReg` is RegularizedLeastSquares' normalization of the penalty weights, computed per block.
+and `b` or `AHb`. Allows `L2` penalties with one weight for the whole unknown, and projections,
+which CGNR applies once, after its last iteration. $NORMALIZE_DOC `relTol` stops the iteration
+early (default: the machine precision of the operator).
 """
-struct CGNRSpec{N<:Normalization} <: RegLSSpec
-  iterations::Int
-  normalizeReg::N
+Base.@kwdef struct CGNRSpec <: RegLSSpec
+  iterations::Int = 10
+  normalizeReg::Normalization = NoNormalization()
+  relTol::Union{Nothing,Real} = nothing
 end
-CGNRSpec(; iterations::Integer=10, normalizeReg::Normalization=NoNormalization()) = CGNRSpec(iterations, normalizeReg)
 
 """
-    KaczmarzSpec(; iterations=10, normalizeReg=NoNormalization())
+    KaczmarzSpec(; iterations=10, normalizeReg=NoNormalization(), randomized=false, subMatrixFraction=0.15,
+                 shuffleRows=false, seed=1234, greedy_randomized=false, theta=nothing)
 
 Kaczmarz's method (RegularizedLeastSquares' `Kaczmarz`). Needs `A` and `b`. Allows `L2` penalties,
 also with different weights per part (all positive; then without or with system matrix based
 normalization), projections, and one other penalty such as `L1`, applied by its proximal map after
-each sweep over the rows. `normalizeReg` as for [`CGNRSpec`](@ref).
+each sweep over the rows. $NORMALIZE_DOC The other options choose the order of the rows
+(randomized, shuffled, greedy) as in RegularizedLeastSquares.
 """
-struct KaczmarzSpec{N<:Normalization} <: RegLSSpec
-  iterations::Int
-  normalizeReg::N
+Base.@kwdef struct KaczmarzSpec <: RegLSSpec
+  iterations::Int = 10
+  normalizeReg::Normalization = NoNormalization()
+  randomized::Bool = false
+  subMatrixFraction::Real = 0.15
+  shuffleRows::Bool = false
+  seed::Int = 1234
+  greedy_randomized::Bool = false
+  theta::Union{Nothing,Float64} = nothing
 end
-KaczmarzSpec(; iterations::Integer=10, normalizeReg::Normalization=NoNormalization()) =
-  KaczmarzSpec(iterations, normalizeReg)
 
 """
-    FISTASpec(; iterations=50, normalizeReg=NoNormalization())
+    FISTASpec(; iterations=50, normalizeReg=NoNormalization(), rho=nothing, theta=1, relTol=nothing,
+              restart=:none, verbose=false)
 
-The fast iterative shrinkage-thresholding algorithm (RegularizedLeastSquares' `FISTA`). Needs `AHA` or
-`A`, and `b` or `AHb`. Allows one penalty of any kind, such as `L1` of a transform of the image, and
-projections. `normalizeReg` as for [`CGNRSpec`](@ref).
+The fast iterative shrinkage-thresholding algorithm (RegularizedLeastSquares' `FISTA`). Needs `AHA`
+or `A`, and `b` or `AHb`. Allows one penalty of any kind, such as `L1` of a transform of the
+image, and projections in every iteration. A penalty of a transform is exact only for an orthogonal
+transform. $NORMALIZE_DOC `rho` is the step size (default: from a power iteration on `AHA`).
 """
-struct FISTASpec{N<:Normalization} <: RegLSSpec
-  iterations::Int
-  normalizeReg::N
+Base.@kwdef struct FISTASpec <: RegLSSpec
+  iterations::Int = 50
+  normalizeReg::Normalization = NoNormalization()
+  rho::Union{Nothing,Real} = nothing
+  theta::Real = 1
+  relTol::Union{Nothing,Real} = nothing
+  restart::Symbol = :none
+  verbose::Bool = false
 end
-FISTASpec(; iterations::Integer=50, normalizeReg::Normalization=NoNormalization()) = FISTASpec(iterations, normalizeReg)
 
-rlssolver(::CGNRSpec) = RegularizedLeastSquares.CGNR
-rlssolver(::KaczmarzSpec) = RegularizedLeastSquares.Kaczmarz
-rlssolver(::FISTASpec) = RegularizedLeastSquares.FISTA
-rlsoptions(s::RegLSSpec) = (; iterations=s.iterations, normalizeReg=s.normalizeReg)
-# whether the solver needs A and b (rows), or also runs on AHA and AHb
+"""
+    OptISTASpec(; iterations=50, normalizeReg=NoNormalization(), rho=nothing, theta=1, relTol=nothing,
+                verbose=false)
+
+The optimized iterative shrinkage-thresholding algorithm (RegularizedLeastSquares' `OptISTA`).
+Needs and allows the same as [`FISTASpec`](@ref).
+"""
+Base.@kwdef struct OptISTASpec <: RegLSSpec
+  iterations::Int = 50
+  normalizeReg::Normalization = NoNormalization()
+  rho::Union{Nothing,Real} = nothing
+  theta::Real = 1
+  relTol::Union{Nothing,Real} = nothing
+  verbose::Bool = false
+end
+
+"""
+    POGMSpec(; iterations=50, normalizeReg=NoNormalization(), rho=nothing, theta=1, sigma_fac=1,
+             relTol=nothing, restart=:none, verbose=false)
+
+The proximal optimized gradient method (RegularizedLeastSquares' `POGM`). Needs and allows the
+same as [`FISTASpec`](@ref).
+"""
+Base.@kwdef struct POGMSpec <: RegLSSpec
+  iterations::Int = 50
+  normalizeReg::Normalization = NoNormalization()
+  rho::Union{Nothing,Real} = nothing
+  theta::Real = 1
+  sigma_fac::Real = 1
+  relTol::Union{Nothing,Real} = nothing
+  restart::Symbol = :none
+  verbose::Bool = false
+end
+
+"""
+    ADMMSpec(; iterations=10, normalizeReg=NoNormalization(), precon=nothing, rho=0.1, vary_rho=:none,
+             iterationsCG=10, absTol=nothing, relTol=nothing, tolInner=1e-5, verbose=false)
+
+The alternating direction method of multipliers (RegularizedLeastSquares' `ADMM`). Needs `AHA` or
+`A`, and `b` or `AHb`. Allows any number of penalties and projections. A penalty of a transform is
+split off with its transform, so it is exact for any linear transform, also for a basis that is not
+orthogonal. $NORMALIZE_DOC `precon` preconditions the inner conjugate gradients (default: none).
+"""
+Base.@kwdef struct ADMMSpec <: RegLSSpec
+  iterations::Int = 10
+  normalizeReg::Normalization = NoNormalization()
+  precon::Any = nothing
+  rho::Any = 0.1
+  vary_rho::Symbol = :none
+  iterationsCG::Int = 10
+  absTol::Union{Nothing,Real} = nothing
+  relTol::Union{Nothing,Real} = nothing
+  tolInner::Real = 1e-5
+  verbose::Bool = false
+end
+
+"""
+    SplitBregmanSpec(; iterations=10, normalizeReg=NoNormalization(), precon=nothing, rho=0.1,
+                     iterationsInner=10, iterationsCG=10, absTol=nothing, relTol=nothing, tolInner=1e-5,
+                     verbose=false)
+
+The split Bregman method (RegularizedLeastSquares' `SplitBregman`). Needs and allows the same as
+[`ADMMSpec`](@ref).
+"""
+Base.@kwdef struct SplitBregmanSpec <: RegLSSpec
+  iterations::Int = 10
+  normalizeReg::Normalization = NoNormalization()
+  precon::Any = nothing
+  rho::Any = 0.1
+  iterationsInner::Int = 10
+  iterationsCG::Int = 10
+  absTol::Union{Nothing,Real} = nothing
+  relTol::Union{Nothing,Real} = nothing
+  tolInner::Real = 1e-5
+  verbose::Bool = false
+end
+
+"""
+    DirectSolverSpec(; normalizeReg=NoNormalization())
+
+Solves the regularized normal equations with an LU factorization (RegularizedLeastSquares'
+`DirectSolver`). Needs `A` as a matrix and `b`. Allows `L2` penalties with one weight for the
+whole unknown, projections and one other term, applied after the solve. $NORMALIZE_DOC
+"""
+Base.@kwdef struct DirectSolverSpec <: RegLSSpec
+  normalizeReg::Normalization = NoNormalization()
+end
+
+"""
+    PseudoInverseSpec(; normalizeReg=NoNormalization())
+
+Solves with the regularized pseudoinverse from a singular value decomposition of `A`
+(RegularizedLeastSquares' `PseudoInverse`). Needs and allows the same as
+[`DirectSolverSpec`](@ref).
+"""
+Base.@kwdef struct PseudoInverseSpec <: RegLSSpec
+  normalizeReg::Normalization = NoNormalization()
+end
+
+"""
+    OSSARTSpec(; iterations=10, normalizeReg=NoNormalization(), relaxation=1)
+
+The ordered-subset simultaneous algebraic reconstruction technique (RegularizedLeastSquares'
+`OSSART`). Needs `A` and `b`. If `A` is a `RowBlockOp` of LinearOperatorCollection.jl, its blocks
+are the ordered subsets; otherwise `A` is one block (SIRT). The row and column sums are computed
+from the blocks. Allows projections, applied after each block, and one penalty, applied after each
+pass. $NORMALIZE_DOC `relaxation` lies in (0, 2).
+"""
+Base.@kwdef struct OSSARTSpec <: RegLSSpec
+  iterations::Int = 10
+  normalizeReg::Normalization = NoNormalization()
+  relaxation::Real = 1
+end
+
+const RLS = RegularizedLeastSquares
+rlssolver(::CGNRSpec) = RLS.CGNR
+rlssolver(::KaczmarzSpec) = RLS.Kaczmarz
+rlssolver(::FISTASpec) = RLS.FISTA
+rlssolver(::OptISTASpec) = RLS.OptISTA
+rlssolver(::POGMSpec) = RLS.POGM
+rlssolver(::ADMMSpec) = RLS.ADMM
+rlssolver(::SplitBregmanSpec) = RLS.SplitBregman
+rlssolver(::DirectSolverSpec) = RLS.DirectSolver
+rlssolver(::PseudoInverseSpec) = RLS.PseudoInverse
+rlssolver(::OSSARTSpec) = RLS.OSSART
+# the fields of the spec that are set, as keywords of the solver
+rlsoptions(s::RegLSSpec) =
+  (; (n => getfield(s, n) for n in fieldnames(typeof(s)) if getfield(s, n) !== nothing)...)
+# whether the solver needs A and b (rows, a matrix), or also runs on AHA and AHb
 needsA(::RegLSSpec) = false
-needsA(::KaczmarzSpec) = true
-# whether the solver folds L2 penalties into its iteration (and takes no other penalties), or applies
-# the proximal map of one penalty of any kind
+needsA(::Union{KaczmarzSpec,DirectSolverSpec,PseudoInverseSpec,OSSARTSpec}) = true
+# whether the solver needs A as a matrix
+needsmatrix(::RegLSSpec) = false
+needsmatrix(::Union{DirectSolverSpec,PseudoInverseSpec}) = true
+# whether the solver folds L2 penalties into its iteration, or applies every penalty by its
+# proximal map
 foldsL2(::RegLSSpec) = false
-foldsL2(::Union{CGNRSpec,KaczmarzSpec}) = true
+foldsL2(::Union{CGNRSpec,KaczmarzSpec,DirectSolverSpec,PseudoInverseSpec}) = true
 # whether the solver takes an L2 weight per value of the unknown
 perentryL2(::RegLSSpec) = false
 perentryL2(::KaczmarzSpec) = true
+# whether the solver splits off every penalty with its own transform (regTrafo)
+splits(::RegLSSpec) = false
+splits(::Union{ADMMSpec,SplitBregmanSpec}) = true
 
 # The role of a penalty or constraint in a solver of RegularizedLeastSquares, as its constructors
 # sort the terms: a plain L2 penalty folded into the iteration (:fold), a projection, another term
@@ -76,6 +226,7 @@ end
 # solver takes besides the folded L2 penalties and the projections
 maxprox(::RegLSSpec) = 1
 maxprox(::CGNRSpec) = 0
+maxprox(::Union{ADMMSpec,SplitBregmanSpec}) = typemax(Int)
 function check(p::LinearInverseProblem, spec::RegLSSpec)
   name = nameof(typeof(spec))
   for q in p.constraints
@@ -110,10 +261,12 @@ end
 
 function init(bp::BlockProblem, spec::RegLSSpec; ctx::Context)
   t = bp.term
+  name = nameof(typeof(spec))
   needsA(spec) && (t.A === nothing || t.b === nothing) &&
-    throw(ArgumentError("$(nameof(typeof(spec))) needs the forward operator A and the data b"))
-  reg = rlsterms(bp, spec)
-  opts = (; (isempty(reg) ? (;) : (; reg))..., rlsoptions(spec)...)
+    throw(ArgumentError("$name needs the forward operator A and the data b"))
+  needsmatrix(spec) && !(t.A isa AbstractMatrix) &&
+    throw(ArgumentError("$name needs A as a matrix, got $(typeof(t.A))"))
+  opts = merge(regoptions(bp, spec, ctx), rlsoptions(spec), blockoptions(t, spec))
   if needsA(spec)
     RegLSState(rlssolver(spec)(t.A; opts...), t.b)
   elseif t.AHb !== nothing
@@ -126,5 +279,26 @@ function init(bp::BlockProblem, spec::RegLSSpec; ctx::Context)
     RegLSState(rlssolver(spec)(t.A; AHA=t.AHA, opts...), t.b)
   end
 end
+
+# the penalties and constraints as keywords of the solver
+function regoptions(bp, spec, ctx)
+  if splits(spec)
+    reg, regTrafo = rlssplitterms(bp, ctx)
+    isempty(reg) ? (;) : (; reg, regTrafo)
+  else
+    reg = rlsterms(bp, spec)
+    # DirectSolver and PseudoInverse need an L2 term among their terms
+    if needsL2(spec) && !isempty(reg) && !any(r -> RLS.sinktype(r) <: RLS.L2Regularization, reg)
+      reg = [RLS.L2Regularization(0.0); reg]
+    end
+    isempty(reg) ? (;) : (; reg)
+  end
+end
+needsL2(::RegLSSpec) = false
+needsL2(::Union{DirectSolverSpec,PseudoInverseSpec}) = true
+# keywords that come from the data term: the row blocks of OSSART
+blockoptions(t, spec) = (;)
+blockoptions(t, ::OSSARTSpec) =
+  t.A isa RLS.LinearOperatorCollection.RowBlockOp ? (; blocks=t.A) : (;)
 
 solve!(s::RegLSState) = RegularizedLeastSquares.solve!(s.solver, s.data)
