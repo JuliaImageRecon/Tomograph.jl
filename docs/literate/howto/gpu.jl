@@ -10,8 +10,9 @@
 # differs.
 #
 # !!! note
-#     The device tests of Tomograph run with `julia test/gpu/run.jl <backend>`. So far they have
-#     run with JLArrays (GPU arrays on the CPU), not yet on a real GPU.
+#     The device tests of Tomograph run with `julia test/gpu/run.jl <backend>`. They have passed
+#     with JLArrays (GPU arrays on the CPU) and on an AMD GPU with AMDGPU.jl; CUDA and Metal are
+#     not tested yet.
 
 using Tomograph, Tomograms, CTOperators, LinearOperatorCollection
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
