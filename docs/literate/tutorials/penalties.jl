@@ -5,7 +5,7 @@
 # tutorial reconstructs a CT slice from 45 noisy views with different choices.
 
 using Tomograph, Tomograms, CTOperators, LinearOperatorCollection
-using Tomograph: Context, DataTerm, LinearInverseProblem, Penalty, L2, PositiveProjection, CGNRSpec,
+using Tomograph: Context, DataTerm, LinearInverseProblem, Penalty, L2, TV, PositiveProjection, CGNRSpec,
                  FISTASpec
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
@@ -59,8 +59,27 @@ positive = Tomograph.solve(problem, FISTASpec(; iterations=100); ctx, eltype=Flo
 images_figure(["λ = 10" => good, "CGNR, nonnegative" => cut, "FISTA, nonnegative" => positive]; #hide
               truth=Tomogram(truth, grid), colorrange=(0, 0.4)) #hide
 
+# ## Total variation
+#
+# The L2 penalty prefers small values everywhere, so it smooths edges along with the noise. Total
+# variation, the sum of the magnitudes of the differences between neighboring pixels, prefers
+# images made of flat regions with sharp edges. [`TV`](@ref Tomograph.TV) takes the differences
+# along the dimensions of the domain; Tomograph tells the solver the shape of the image. CGNR can't
+# handle it, FISTA can:
+
+tvproblem = LinearInverseProblem(xdomain, term; penalties=[Penalty(TV(3.0))], constraints=[PositiveProjection()])
+tv = Tomograph.solve(tvproblem, FISTASpec(; iterations=100); ctx, eltype=Float32)
+images_figure(["λ = 10, nonnegative" => positive, "total variation, nonnegative" => tv]; #hide
+              truth=Tomogram(truth, grid), colorrange=(0, 0.4)) #hide
+
+# `TV(λ; dims=(:x, :y))` would take differences only along `x` and `y`, for example in a volume or
+# a time series.
+#
 # ## Other penalties
 #
-# The L2 penalty prefers small values everywhere. Penalties that prefer images with few edges or
-# few coefficients in a basis need other solvers: [Reconstruct from Few Samples](@ref) uses an L1
-# penalty, and [Use Terms of the Backend](@ref) total variation.
+# Tomograph also names group sparsity ([`L21`](@ref Tomograph.L21)), low rank of an image series
+# ([`Nuclear`](@ref Tomograph.Nuclear), [`LLR`](@ref Tomograph.LLR)), learned denoisers
+# ([`PlugAndPlay`](@ref Tomograph.PlugAndPlay)) and sparsity of a transform of the image
+# ([Reconstruct from Few Samples](@ref)). Which solver takes which penalties is listed with the
+# solver specs in the reference; [Use Terms of the Backend](@ref) passes terms that Tomograph
+# doesn't name.

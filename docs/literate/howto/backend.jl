@@ -1,14 +1,15 @@
 # # Use Terms of the Backend
 #
-# Tomograph names a few penalties and constraints of its own: [`L2`](@ref Tomograph.L2),
-# [`L1`](@ref Tomograph.L1), [`PositiveProjection`](@ref Tomograph.PositiveProjection) and
-# [`RealProjection`](@ref Tomograph.RealProjection). Anything else the solver backend offers can be
-# passed as it is: a regularization term of
-# [RegularizedLeastSquares.jl](https://github.com/JuliaImageRecon/RegularizedLeastSquares.jl) goes
-# into `penalties` or `constraints` unchanged. This page uses its total variation.
+# Tomograph names the penalties and constraints that RegularizedLeastSquares.jl offers, so that it
+# can check them and fill in the shape of the image. A term of
+# [RegularizedLeastSquares.jl](https://github.com/JuliaImageRecon/RegularizedLeastSquares.jl) can
+# also be passed as it is, in `penalties` or `constraints`. That is useful for terms Tomograph
+# doesn't name: your own regularization, or a term restricted to a region of the image. This page
+# penalizes only the values outside a region of interest.
 
 using Tomograph, Tomograms, CTOperators, LinearOperatorCollection, RegularizedLeastSquares
-using Tomograph: Context, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec, FISTASpec
+using Tomograph: Context, DataTerm, LinearInverseProblem, Penalty, L2, FISTASpec
+using Tomograms: axiscoords
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
 using Random
@@ -26,24 +27,24 @@ term = DataTerm(A=A, AHA=normalOperator(A), b=vec(b))
 ctx = Context(Vector{Float32})
 nothing #hide
 
-# ## Total variation
+# ## A penalty outside a region
 #
-# Total variation, the sum of the magnitudes of the differences between neighboring pixels,
-# prefers images made of flat regions with sharp edges. RegularizedLeastSquares.jl's
-# `TVRegularization` needs the shape of the image; it is passed among the penalties:
+# Suppose we know that the object lies inside a circle of 60 mm radius. Outside it, the image
+# should be zero, inside it, we don't want to bias the values. RegularizedLeastSquares'
+# `MaskedRegularization` applies a term to the values selected by a mask; the mask is a flat
+# vector over the unknown of a block, in the memory order of the domain:
 
-tv = TVRegularization(3.0; shape=(n, n))
-withtv = Tomograph.solve(LinearInverseProblem(xdomain, term; penalties=[tv]), FISTASpec(; iterations=100);
-                         ctx, eltype=Float32)
-withl2 = Tomograph.solve(LinearInverseProblem(xdomain, term; penalties=[Penalty(L2(10.0))]), CGNRSpec(; iterations=50);
-                         ctx, eltype=Float32)
-images_figure(["phantom" => Tomogram(truth, grid), "L2" => withl2, "total variation" => withtv]; #hide
+outside = vec([hypot(x, y) > 60 for x in axiscoords(grid, 1), y in axiscoords(grid, 2)])
+masked = MaskedRegularization(L2Regularization(500.0), outside)
+withmask = Tomograph.solve(LinearInverseProblem(xdomain, term; penalties=[masked]), FISTASpec(; iterations=100);
+                           ctx, eltype=Float32)
+nomask = Tomograph.solve(LinearInverseProblem(xdomain, term), FISTASpec(; iterations=100); ctx, eltype=Float32)
+images_figure(["phantom" => Tomogram(truth, grid), "no penalty" => nomask, "penalty outside" => withmask]; #hide
               truth=Tomogram(truth, grid), colorrange=(0, 0.4)) #hide
 
 # ## What Tomograph knows of such terms
 #
-# Nothing: a term of the backend is not checked against the problem, and its weight is not
-# scaled. It is given to the solver of every block as it is, so it must fit the unknown of a
-# block (here the shape `(n, n)`), and the solver must accept it: CGNR, for example, takes no
-# total variation. Prefer Tomograph's own terms where they exist: Tomograph checks them against
-# the problem and the solver spec before it solves.
+# Little. Tomograph sorts a term of the backend into the penalties or the projections, so that it
+# can check how many terms the solver takes, and gives it to the solver of every block unchanged.
+# It doesn't check that the term fits the unknown of a block (here the mask has one value per
+# pixel), and it can't fill in shapes. Prefer Tomograph's own terms where they exist.

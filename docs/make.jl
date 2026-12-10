@@ -48,6 +48,7 @@ makedocs(;
         "Write Your Own Operator" => "generated/howto/own.md",
         "Solve from the Normal Equations" => "generated/howto/normal.md",
         "Reconstruct Coefficients in a Basis" => "generated/howto/basis.md",
+        "Weight the Data" => "generated/howto/weights.md",
         "Match the Value Order of an Operator" => "generated/howto/order.md",
       ],
       "Problems" => [
@@ -58,6 +59,7 @@ makedocs(;
       "Execution" => [
         "Run on the GPU" => "generated/howto/gpu.md",
         "Share or Copy Operators Across Blocks" => "generated/howto/sharing.md",
+        "Follow the Iterations" => "generated/howto/callbacks.md",
         "Write an Executor" => "generated/howto/executor.md",
       ],
     ],

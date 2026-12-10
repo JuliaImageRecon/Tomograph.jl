@@ -41,10 +41,12 @@ several parts, for example an image and a background, a joint domain holds them 
 reconstructed separately. Blocks say so, nested like the loops of a reconstruction, and decide
 which operators are built once and which for every block.
 
-**Penalties, constraints and solvers by name.** `L2`, `L1`, penalties of a transform of the image,
-nonnegativity; conjugate gradients, Kaczmarz's method, FISTA. Tomograph checks that the solver
-can handle the problem and translates both into the terms of the backend. Terms of the backend can
-also be passed directly.
+**Penalties, constraints and solvers by name.** `L2`, `L1`, total variation, group sparsity,
+low rank, learned denoisers, penalties of a transform of the image, nonnegativity; conjugate
+gradients, Kaczmarz's method, FISTA and its relatives, ADMM, split Bregman, OS-SART and direct
+solvers. Tomograph checks that the solver can handle the problem and translates both into the terms
+of the backend. Terms that need the shape of the image get it from the domain. Terms of the backend
+can also be passed directly.
 
 **Serial or parallel.** An executor decides how the blocks run: one after the other, or the blocks
 of chosen axes on several threads.
