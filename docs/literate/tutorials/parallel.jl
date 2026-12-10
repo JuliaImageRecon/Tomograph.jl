@@ -7,7 +7,6 @@
 # they help.
 
 using Tomograph, Tomograms, LinearOperatorCollection, FFTW
-using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec, Serial, Threaded
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
 using Random
@@ -40,7 +39,7 @@ blocks = Blocks(:time, nt) do t, ctx
 end
 times = collect(0.0:0.25:(nt-1)/4)
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2), time=NumericAxis(times; unit="s")))
-problem = LinearInverseProblem(xdomain, blocks; penalties=[Penalty(L2(1e-2))])
+problem = LinearInverseProblem(xdomain, blocks; penalties=[L2(1e-2)])
 spec = CGNRSpec(; iterations=20)
 ctx = Context(Vector{ComplexF64})
 nothing #hide
@@ -50,8 +49,8 @@ nothing #hide
 # Without an executor, `solve` uses `Serial()`. `Threaded(over=:time)` solves the blocks along
 # `time` in parallel tasks:
 
-serial = Tomograph.solve(problem, spec; ctx)
-threaded = Tomograph.solve(problem, spec; ctx, executor=Threaded(over=:time))
+serial = solve(problem, spec; ctx)
+threaded = solve(problem, spec; ctx, executor=Threaded(over=:time))
 parent(serial) ≈ parent(threaded)
 
 # The result is the same. How much faster the threaded run is depends on the machine and on the
@@ -105,7 +104,7 @@ images_figure(["t = $(t / 4) s" => abs.(parent(threaded)[:, :, t + 1]) for t in 
 # hands out the blocks in chunks; for blocks that take different times, `:greedy` gives the next
 # block to whichever task is free:
 
-greedy = Tomograph.solve(problem, spec; ctx, executor=Threaded(over=:time, scheduler=:greedy))
+greedy = solve(problem, spec; ctx, executor=Threaded(over=:time, scheduler=:greedy))
 parent(greedy) ≈ parent(serial)
 
 # `scheduler` also takes a scheduler object, for example
@@ -122,7 +121,7 @@ broken = Blocks(:time, nt) do t, ctx
   DataTerm(A=encoding(t), b=data[t])
 end
 try
-  Tomograph.solve(LinearInverseProblem(xdomain, broken), spec; ctx, executor=Threaded(over=:time))
+  solve(LinearInverseProblem(xdomain, broken), spec; ctx, executor=Threaded(over=:time))
 catch err
   err
 end

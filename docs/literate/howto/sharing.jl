@@ -6,13 +6,12 @@
 # never copies an operator, so a block uses what its function built or captured.
 
 using Tomograph, Tomograms, LinearAlgebra
-using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec
 
 grid = GridGeometry((4, 4))
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2), frame=1:3))
 builds = Ref(0)
 operator() = (builds[] += 1; Matrix(1.0I, 16, 16))
-solveit(blocks) = Tomograph.solve(LinearInverseProblem(xdomain, blocks; penalties=[Penalty(L2(1e-6))]), CGNRSpec();
+solveit(blocks) = solve(LinearInverseProblem(xdomain, blocks; penalties=[L2(1e-6)]), CGNRSpec();
                                   ctx=Context(Vector{Float64}), eltype=Float64)
 nothing #hide
 
@@ -66,7 +65,7 @@ builds[]
 # blocks = Blocks(:frame, 3) do f, ctx
 #   DataTerm(A=pertask[], b=fill(Float64(f), 16))
 # end
-# Tomograph.solve(problem, spec; ctx, executor=Threaded(over=:frame))
+# solve(problem, spec; ctx, executor=Threaded(over=:frame))
 # ```
 #
 # With `Threaded`, a task solves several blocks one after another, so its operator is used by one

@@ -7,7 +7,6 @@
 # the result has one array per part.
 
 using Tomograph, Tomograms, CTOperators, LinearAlgebra
-using Tomograph: Context, DataTerm, LinearInverseProblem, JointDomain, OnPart, Penalty, L2, KaczmarzSpec
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
 
@@ -53,14 +52,14 @@ xdomain = JointDomain(image=imagedomain, offset=ViewDomain(nviews))
 # `hcat` of the operators from LinearOperators.jl as `A`.
 
 problem = LinearInverseProblem(xdomain, DataTerm(A=A, b=b);
-                               penalties=[OnPart(:image, Penalty(L2(1e-2))), OnPart(:offset, Penalty(L2(1.0)))])
+                               penalties=[OnPart(:image, L2(1e-2)), OnPart(:offset, L2(1.0))])
 ctx = Context(Vector{Float64})
-result = Tomograph.solve(problem, KaczmarzSpec(; iterations=30); ctx, eltype=Float64)
+result = solve(problem, KaczmarzSpec(; iterations=30); ctx, eltype=Float64)
 keys(result)
 
 # Without the offsets as unknowns, the same data give a distorted image:
 
-imageonly = Tomograph.solve(LinearInverseProblem(imagedomain, DataTerm(A=M, b=b); penalties=[Penalty(L2(1e-2))]),
+imageonly = solve(LinearInverseProblem(imagedomain, DataTerm(A=M, b=b); penalties=[L2(1e-2)]),
                             KaczmarzSpec(; iterations=30); ctx, eltype=Float64)
 images_figure(["phantom" => Tomogram(truth, grid), "image alone" => imageonly, "image and offsets" => result.image]; #hide
               truth=Tomogram(truth, grid), colorrange=(0, 0.5)) #hide

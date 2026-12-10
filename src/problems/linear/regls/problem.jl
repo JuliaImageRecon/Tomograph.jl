@@ -1,9 +1,9 @@
 # Penalties and constraints of a block as terms of RegularizedLeastSquares
 
-lambda(q::Penalty) = q.term.lambda
+lambda(q::L2) = q.lambda
 lambda(q::OnPart) = lambda(q.term)
 # a plain L2 penalty of the image, which solvers like CGNR fold into their iteration
-isl2(q) = q isa Union{Penalty{<:L2,Nothing},OnPart{<:Any,<:Penalty{<:L2,Nothing}}}
+isl2(q) = q isa Union{L2,OnPart{<:Any,<:L2}}
 termranges(q, ranges) = Tuple(ranges)
 termranges(q::OnPart, ranges) = map(n -> ranges[n], q.part)
 
@@ -43,11 +43,12 @@ end
 # A term as a term of the backend. `shape` is the shape of the values the term acts on (a NamedTuple of
 # dimension sizes), `nothing` if it acts on several parts of a joint domain at once.
 rlsterm(q, bp::BlockProblem) = rlsterm(q, bp, length(bp.shapes) == 1 ? only(bp.shapes) : nothing)
-function rlsterm(q::Penalty, bp, shape)
-  q.transform === nothing || !needsshape(q.term) ||
-    throw(ArgumentError("$(nameof(typeof(q.term))) acts along dimensions of the unknown and takes no transform"))
-  transformed(rlspenalty(q.term, shape), q.transform)
-end
+rlsterm(q::AbstractPenalty, bp, shape) = rlspenalty(q, shape)
+rlsterm(q::Transformed, bp, shape) =
+  RegularizedLeastSquares.TransformedRegularization(rlsterm(q.term, bp, domainshape(q.domain)), q.transform)
+# the shape of the values of a transform, from its domain
+domainshape(::Nothing) = nothing
+domainshape(d) = NamedTuple{Tuple(Tomograms.dims(d))}(Tuple(size(d)))
 rlsterm(::RealProjection, bp, shape) = RegularizedLeastSquares.RealRegularization()
 rlsterm(::PositiveProjection, bp, shape) = RegularizedLeastSquares.PositiveRegularization()
 rlsterm(c::Projection, bp, shape) = RegularizedLeastSquares.ProjectionRegularization(; projFunc=c.f)
@@ -61,12 +62,8 @@ function rlsterm(q::OnPart, bp, shape)
   partshape = length(q.part) == 1 ? bp.shapes[only(q.part)] : nothing
   RegularizedLeastSquares.MaskedRegularization(rlsterm(q.term, bp, partshape), mask)
 end
-transformed(reg, ::Nothing) = reg
-transformed(reg, W) = RegularizedLeastSquares.TransformedRegularization(reg, W)
 
 # the penalty terms; those that act along dimensions get them as positions in the shape
-needsshape(::AbstractPenaltyTerm) = false
-needsshape(::Union{TV,L21,Nuclear,LLR,PlugAndPlay}) = true
 rlspenalty(r::L2, shape) = RegularizedLeastSquares.L2Regularization(r.lambda)
 rlspenalty(r::L1, shape) = RegularizedLeastSquares.L1Regularization(r.lambda)
 function rlspenalty(r::TV, shape)
@@ -100,7 +97,8 @@ function rlspenalty(r::PlugAndPlay, shape)
                                                       input_transform=r.input_transform)
 end
 checkshape(r, shape) = shape === nothing ?
-  throw(ArgumentError("$(nameof(typeof(r))) acts along dimensions of one part; restrict it with OnPart")) : shape
+  throw(ArgumentError("$(nameof(typeof(r))) acts along named dimensions and needs their sizes: restrict it to one " *
+                      "part with OnPart, or give the domain of its transform, Transformed(W, term; domain)")) : shape
 function positions(r, names, dims)
   map(dims) do d
     k = findfirst(==(d), names)
@@ -131,10 +129,8 @@ function rlssplitterms(bp::BlockProblem, ctx::Context)
   for q in bp.penalties
     if role(q) == :projection
       push!(reg, inbasis(rlsterm(q, bp), B))
-    elseif q isa Penalty && q.transform !== nothing
-      needsshape(q.term) &&
-        throw(ArgumentError("$(nameof(typeof(q.term))) acts along dimensions of the unknown and takes no transform"))
-      push!(reg, rlsterm(Penalty(q.term), bp))
+    elseif q isa Transformed
+      push!(reg, rlsterm(q.term, bp, domainshape(q.domain)))
       push!(trafo, B === nothing ? q.transform : q.transform * B)
     else
       push!(reg, rlsterm(q, bp))

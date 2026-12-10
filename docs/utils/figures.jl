@@ -10,10 +10,12 @@ relerror(x, truth) = sqrt(sum(abs2, drawable(x) .- drawable(truth)) / sum(abs2, 
 
 # 2D images in a grid. `panels` is a matrix (or vector, drawn as a row) of `title => image`; a
 # Tomogram is drawn in millimeters, an array in pixels. With `truth`, the titles show the relative
-# error of each image to it; with `colorbar`, each panel gets a color bar.
+# error of each image to it. With `colorbar`, the figure gets one color bar for all panels, which needs a
+# `colorrange`.
 function images_figure(panels::AbstractMatrix; colorrange=nothing, truth=nothing, px=230, colormap=:grays,
                        labels=true, symmetric=false, colorbar=false)
-  fig = Figure(size=((colorbar ? px + 60 : px) * size(panels, 2), (px + 30) * size(panels, 1)))
+  colorbar && colorrange === nothing && error("a shared color bar needs a colorrange")
+  fig = Figure(size=(px * size(panels, 2) + (colorbar ? 90 : 0), (px + 30) * size(panels, 1)))
   for i in axes(panels, 1), j in axes(panels, 2)
     title, img = panels[i, j]
     img === nothing && continue
@@ -24,14 +26,15 @@ function images_figure(panels::AbstractMatrix; colorrange=nothing, truth=nothing
     if img isa Tomograms.AbstractTomogram && labels
       g = geometry(img)
       ax = Axis(fig[i, j]; aspect=DataAspect(), title, xlabel="x (mm)", ylabel="y (mm)", titlesize=13)
-      hm = heatmap!(ax, axiscoords(g, 1), axiscoords(g, 2), a; colormap, colorrange=range, nan_color=:white)
+      heatmap!(ax, axiscoords(g, 1), axiscoords(g, 2), a; colormap, colorrange=range, nan_color=:white)
     else
       ax = Axis(fig[i, j]; aspect=DataAspect(), title, titlesize=13)
       hidedecorations!(ax)
-      hm = heatmap!(ax, a; colormap, colorrange=range, nan_color=:white)
+      heatmap!(ax, a; colormap, colorrange=range, nan_color=:white)
     end
-    colorbar && Colorbar(fig[i, j][1, 2], hm; height=Relative(0.8))
   end
+  colorbar && Colorbar(fig[:, size(panels, 2) + 1]; colormap, limits=colorrange, height=Relative(0.7))
+  colorbar && colgap!(fig.layout, size(panels, 2), 25)
   fig
 end
 images_figure(panels::AbstractVector; kwargs...) = images_figure(reshape(panels, 1, :); kwargs...)

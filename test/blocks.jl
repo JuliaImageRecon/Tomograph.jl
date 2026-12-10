@@ -1,6 +1,6 @@
 @testsnippet Frames begin
   using Tomograms, RegularizedLeastSquares
-  using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec
+  using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, L2, CGNRSpec
   # an MPI-shaped problem: one system matrix for all frames, two contrasts side by side; the domain
   # is in the operator's order (voxels, then contrast)
   g = GridGeometry((4, 3, 2))
@@ -67,7 +67,7 @@ end
   blocks = Blocks(:frame, L) do f, ctx
     DataTerm(A=S, b=u[:, f])
   end
-  prob = LinearInverseProblem(xdom, blocks; penalties=[Penalty(L2(1e-3))])
+  prob = LinearInverseProblem(xdom, blocks; penalties=[L2(1e-3)])
   img = Tomograph.solve(prob, CGNRSpec(; iterations=50); ctx, eltype=Float64)
   @test img isa Tomogram && Tomograms.domain(img) == xdom
   for f in 1:L
@@ -78,7 +78,7 @@ end
   normal = Blocks(:frame, L) do f, ctx
     DataTerm(AHA=S' * S, AHb=S' * u[:, f])
   end
-  img2 = Tomograph.solve(LinearInverseProblem(xdom, normal; penalties=[Penalty(L2(1e-3))]),
+  img2 = Tomograph.solve(LinearInverseProblem(xdom, normal; penalties=[L2(1e-3)]),
                          CGNRSpec(; iterations=50); ctx, eltype=Float64)
   @test parent(img2) ≈ parent(img)
   # the presented order is a permutation of the result
@@ -98,7 +98,7 @@ end
   plain = Blocks(:frame, L) do f, ctx
     DataTerm(A=S, b=u[:, f])
   end
-  solveit(blocks) = Tomograph.solve(LinearInverseProblem(xdom, blocks; penalties=[Penalty(L2(1e-3))]),
+  solveit(blocks) = Tomograph.solve(LinearInverseProblem(xdom, blocks; penalties=[L2(1e-3)]),
                                     CGNRSpec(; iterations=50); ctx, eltype=Float64)
   img = solveit(inbasis)
   # what RegularizedLeastSquares gives for the coefficients, mapped to the image

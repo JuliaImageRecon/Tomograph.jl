@@ -32,9 +32,10 @@ The backend decides which of `A`, `AHA`, `b` and `AHb` of the data term it uses,
 `ArgumentError` if what it needs is missing. With a `basis`, the backend solves for the
 coefficients: it maps the penalties and constraints, which are stated on the unknown, through the
 basis (the `ranges` and `shapes` of the block problem describe the unknown, not the
-coefficients). It starts from the term's `x0` if one is given. Implemented by each backend.
+coefficients). It starts from the term's `x0` if one is given. Implemented by each backend, as a
+method of `CommonSolve.init`.
 """
-function init end
+init
 
 """
     solve!(state; callbacks=nothing)
@@ -43,9 +44,9 @@ Runs the solver of `state` (from [`init`](@ref)) and returns the solution of the
 vector: the unknown, or with a basis its coefficients, which Tomograph multiplies by the basis. It
 may live on a device; Tomograph copies it into the result. `callbacks` are the backend's callbacks
 for this block, from the function given to [`solve`](@ref), or `nothing`. Implemented by each
-backend.
+backend, as a method of `CommonSolve.solve!`.
 """
-function solve! end
+solve!
 
 # --- The domain of the unknown ------------------------------------------------------------------
 

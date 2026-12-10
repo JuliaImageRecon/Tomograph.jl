@@ -10,16 +10,14 @@
 # has more background.
 
 using Tomograph, Tomograms, CTOperators, LinearOperatorCollection, ImagePhantoms
-using Tomograph: Context, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec
 using Tomograms: axiscoords
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
 using Random
 Random.seed!(1)
 nothing #hide
 
-# Tomograph exports no names, so we import the ones we use and call `Tomograph.solve` with its
-# module name. The figures on these pages come from small plotting helpers such as
-# `images_figure`, which are defined in `docs/utils/` of the repository and loaded invisibly.
+# The figures on these pages come from small plotting helpers such as `images_figure`, which are
+# defined in `docs/utils/` of the repository and loaded invisibly.
 #
 # ## The image
 #
@@ -86,7 +84,7 @@ sinogram_figure(b, angles) #hide
 
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
 AHA = normalOperator(A)
-problem = LinearInverseProblem(xdomain, DataTerm(A=A, AHA=AHA, b=vec(b)); penalties=[Penalty(L2(1.0))])
+problem = LinearInverseProblem(xdomain, DataTerm(A=A, AHA=AHA, b=vec(b)); penalties=[L2(1.0)])
 
 # The weight `λ` is compared with `A'A`. Each pixel lies on a ray in each of the 180 views, so the
 # diagonal of `A'A` is in the hundreds. Applying `A'A` to the image of a single pixel shows the
@@ -108,7 +106,7 @@ onepixel = zeros(Float32, n^2); onepixel[k] = 1
 # without `eltype=Float32` this CT image would come back as a complex array.
 
 ctx = Context(Vector{Float32})
-reco = Tomograph.solve(problem, CGNRSpec(; iterations=30); ctx, eltype=Float32)
+reco = solve(problem, CGNRSpec(; iterations=30); ctx, eltype=Float32)
 images_figure(["phantom" => Tomogram(truth, grid), "reconstruction" => reco]; truth=Tomogram(truth, grid), #hide
               colorrange=(0, 0.4), px=300) #hide
 

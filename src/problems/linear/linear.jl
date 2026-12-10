@@ -78,7 +78,8 @@ are the same for all blocks.
 a block has the axes that are not independent, in the memory order of the domain; a modality whose
 operators expect another order gives the domain in that order and permutes the result.
 
-Penalties are [`Penalty`](@ref)s; constraints are [`RealProjection`](@ref),
+Penalties are penalty functions such as [`L2`](@ref) or [`TV`](@ref), also of a transform of the
+unknown ([`Transformed`](@ref)); constraints are [`RealProjection`](@ref),
 [`PositiveProjection`](@ref) or [`Projection`](@ref). Both lists also take regularization terms
 of the backend (RegularizedLeastSquares), which are passed on as they are. [`OnPart`](@ref)
 restricts a penalty or constraint to parts of a joint domain.
@@ -104,7 +105,7 @@ function LinearInverseProblem(xdomain::Union{AbstractDomain,JointDomain}, blocks
   t = knownterm(blocks)
   t === nothing || checkterm(t, xdomain, ind, "a block")
   penalties, constraints = Tuple(penalties), Tuple(constraints)
-  foreach(q -> checkterm(q, Penalty, "penalty", xdomain), penalties)
+  foreach(q -> checkterm(q, Union{AbstractPenalty,Transformed}, "penalty", xdomain), penalties)
   foreach(q -> checkterm(q, AbstractConstraint, "constraint", xdomain), constraints)
   LinearInverseProblem(xdomain, blocks, penalties, constraints)
 end

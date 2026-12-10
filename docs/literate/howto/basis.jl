@@ -9,7 +9,6 @@
 # image.
 
 using Tomograph, Tomograms, LinearOperatorCollection, Wavelets, SparseArrays, LinearAlgebra
-using Tomograph: Context, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
 using Random
@@ -54,7 +53,7 @@ sparseSB = sparse(permutedims(reduce(hcat, keeplargest(SB[i, :], 0.05) for i in 
 i = 7 #hide
 row = reshape(S[i, :], n, n) #hide
 coefficients = reshape([v == 0 ? NaN : log10(abs(v)) for v in sparseSB[i, :]], n, n) #hide
-images_figure(["row $i of S (pixels)" => row]; px=230, colorbar=true) #hide
+images_figure(["row $i of S (pixels)" => row]; px=230, colorrange=extrema(row), colorbar=true) #hide
 
 #-
 
@@ -73,9 +72,9 @@ nnz(sparseSB) / length(SB)   # the fraction of entries kept
 
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
 ctx = Context(Vector{Float64})
-inbasis = LinearInverseProblem(xdomain, DataTerm(A=sparseSB, b=b, basis=B); penalties=[Penalty(L2(1e-5))])
-compressed = Tomograph.solve(inbasis, CGNRSpec(; iterations=100); ctx, eltype=Float64)
-onpixels = Tomograph.solve(LinearInverseProblem(xdomain, DataTerm(A=S, b=b); penalties=[Penalty(L2(1e-5))]),
+inbasis = LinearInverseProblem(xdomain, DataTerm(A=sparseSB, b=b, basis=B); penalties=[L2(1e-5)])
+compressed = solve(inbasis, CGNRSpec(; iterations=100); ctx, eltype=Float64)
+onpixels = solve(LinearInverseProblem(xdomain, DataTerm(A=S, b=b); penalties=[L2(1e-5)]),
                            CGNRSpec(; iterations=100); ctx, eltype=Float64)
 images_figure(["phantom" => Tomogram(truth, grid), "on pixels, dense S" => onpixels, #hide
                "in the basis, 5 % of S B" => compressed]; truth=Tomogram(truth, grid), #hide

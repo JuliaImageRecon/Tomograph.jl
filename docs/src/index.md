@@ -1,33 +1,35 @@
 # Tomograph.jl
 
-*Inverse problems of tomographic reconstruction, independent of the imaging modality.*
+*Turns measured data into tomograms, for any imaging modality.*
 
-Most tomographic reconstructions solve the same kind of problem. They look for the image `x`
-whose simulated measurement `A x` comes closest to the measured data `b`, with penalties that keep
-the image plausible. Tomograph.jl sets up and solves such problems. You give it the image grid
-with names for its dimensions (the *domain*), say along which dimensions the problem splits into
-independent *blocks*, such as slices or time frames, and give the operator and data of each
-block. Tomograph solves the blocks with
+A *tomogram* is an image of the inside of an object, slice by slice or as a whole volume. The word
+comes from the Greek *tomos*, a slice, and *gramma*, something written. The machine that makes
+one is a *tomograph*: a CT, MRI or MPI scanner. Strictly speaking, though, no scanner records a
+tomogram. It records X-ray intensities, radio signals or particle responses, and the tomogram has
+to be computed from them. This package does that computing step, which is why we borrowed the
+name of the machine.
+
+The computation is almost always the same kind of problem. We look for the image `x` whose
+simulated measurement `A x` comes closest to the measured data `b`, with penalties that keep the
+image plausible. You give Tomograph the image grid with names for its dimensions (the *domain*),
+say along which dimensions the problem splits into independent *blocks*, such as slices or time
+frames, and give the operator and data of each block. Tomograph solves the blocks with
 [RegularizedLeastSquares.jl](https://github.com/JuliaImageRecon/RegularizedLeastSquares.jl), one
 after another or in parallel, and returns the image together with its grid, as a `Tomogram` of
 [Tomograms.jl](https://github.com/JuliaImageRecon/Tomograms.jl).
 
 ```@example home
 using Tomograph, Tomograms, LinearAlgebra
-using Tomograph: Context, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec
 
 # a disc on 32 × 32 pixels of 2 mm, measured by a random operator
 grid = GridGeometry((32, 32); spacing=(2.0, 2.0), center=(0, 0))
 disc = [hypot(i - 16.5, j - 16.5) < 10 ? 1.0 : 0.0 for i in 1:32, j in 1:32]
 A = randn(1200, 32 * 32)
 domain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
-problem = LinearInverseProblem(domain, DataTerm(A=A, b=A * vec(disc)); penalties=[Penalty(L2(1e-3))])
-image = Tomograph.solve(problem, CGNRSpec(; iterations=50); ctx=Context(Vector{Float64}), eltype=Float64)
+problem = LinearInverseProblem(domain, DataTerm(A=A, b=A * vec(disc)); penalties=[L2(1e-3)])
+image = solve(problem, CGNRSpec(; iterations=50); ctx=Context(Vector{Float64}), eltype=Float64)
 summary(image), norm(parent(image) - disc) / norm(disc)
 ```
-
-Tomograph exports no names, to stay out of the way of the packages it is used with. The examples
-import what they use with `using Tomograph: ...` and call `Tomograph.solve`.
 
 !!! warning
     Tomograph.jl is a prototype. Its interface may change with any release.

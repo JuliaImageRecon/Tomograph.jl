@@ -7,8 +7,7 @@
 # and two executors built on it.
 
 using Tomograph, Tomograms
-using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec, AbstractExecutor, Worker,
-                 storage
+using Tomograph: AbstractExecutor, Worker
 import Tomograph: parallelaxes, foreachjob, workers, withworker
 nothing #hide
 
@@ -55,7 +54,7 @@ blocks = Blocks(:frame, 12) do f, ctx
   yield()
   DataTerm(A=A, b=fill(Float64(f), 64))
 end
-problem = LinearInverseProblem(xdomain, blocks; penalties=[Penalty(L2(1e-9))])
+problem = LinearInverseProblem(xdomain, blocks; penalties=[L2(1e-9)])
 spec = CGNRSpec(; iterations=5)
 nothing #hide
 
@@ -96,7 +95,7 @@ function withworker(f, ::TwoDevices, w::Worker)
   f()
 end
 
-reco = Tomograph.solve(problem, spec; ctx=Context(Vector{Float64}), eltype=Float64, executor=TwoDevices((:frame,)))
+reco = solve(problem, spec; ctx=Context(Vector{Float64}), eltype=Float64, executor=TwoDevices((:frame,)))
 close(started)
 sort!(collect(started))
 
@@ -130,7 +129,7 @@ blocks = Blocks(:frame, 3) do f, ctx
   DataTerm(A=A, b=fill(Float64(f), 64))
 end
 problem = LinearInverseProblem(ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2), frame=1:3)), blocks)
-Tomograph.solve(problem, spec; ctx=Context(Vector{Float64}), eltype=Float64, executor=Report(:frame));
+solve(problem, spec; ctx=Context(Vector{Float64}), eltype=Float64, executor=Report(:frame));
 nothing #hide
 
 # ## Rules for an executor

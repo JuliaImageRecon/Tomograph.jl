@@ -17,6 +17,7 @@ module Tomograph
 using Tomograms: Tomograms, AbstractDomain, ImageDomain
 import RegularizedLeastSquares
 import OhMyThreads
+import CommonSolve: solve, solve!, init
 
 include("context.jl")
 include("blocks/blocks.jl")
@@ -24,13 +25,16 @@ include("blocks/macros.jl")
 include("problems/problems.jl")
 include("execution/execution.jl")
 
-# the documented interface; nothing is exported
-public Context, storage, Blocks, independentaxes, @blocks, @problem, @independent, @storage, @context
-public AbstractInverseProblem, JointDomain, LinearInverseProblem, DataTerm, OnPart, Penalty, L2, L1, TV, L21,
-       Nuclear, LLR, PlugAndPlay, RealProjection, PositiveProjection, Projection
-public AbstractLinearSolverSpec, BlockProblem, check, init, solve!, isbackendterm, allocate
-public RegLSSpec, RegLSState, CGNRSpec, KaczmarzSpec, FISTASpec, OptISTASpec, POGMSpec, ADMMSpec, SplitBregmanSpec,
-       DirectSolverSpec, PseudoInverseSpec, OSSARTSpec
-public solve, AbstractExecutor, Worker, Serial, Threaded, parallelaxes, foreachjob, workers, withworker
+# what users and modality packages use
+export solve, LinearInverseProblem, DataTerm, JointDomain, Blocks, Context, storage
+export @problem, @blocks, @independent, @storage, @context
+export L2, L1, TV, L21, Nuclear, LLR, PlugAndPlay, Transformed, OnPart, RealProjection, PositiveProjection, Projection
+export CGNRSpec, KaczmarzSpec, FISTASpec, OptISTASpec, POGMSpec, ADMMSpec, SplitBregmanSpec, DirectSolverSpec,
+       PseudoInverseSpec, OSSARTSpec
+export Serial, Threaded
+# what backends, executors and new penalties use
+public AbstractInverseProblem, AbstractLinearSolverSpec, BlockProblem, AbstractPenalty, check, init, solve!,
+       isbackendterm, allocate, RegLSSpec
+public AbstractExecutor, Worker, parallelaxes, foreachjob, workers, withworker
 
 end

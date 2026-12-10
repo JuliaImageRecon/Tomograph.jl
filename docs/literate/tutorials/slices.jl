@@ -5,7 +5,6 @@
 # one 3D `Tomogram`. [Independent and Coupled Values](@ref) explains when values are independent.
 
 using Tomograph, Tomograms, CTOperators, LinearOperatorCollection, LinearAlgebra
-using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec
 using Tomograms: axiscoords
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
@@ -48,13 +47,13 @@ N = normalOperator(A)
 blocks = Blocks(:z, nz) do z, ctx
   DataTerm(A=A, AHA=N, b=vec(data[z]))
 end
-problem = LinearInverseProblem(xdomain, blocks; penalties=[Penalty(L2(1.0))])
+problem = LinearInverseProblem(xdomain, blocks; penalties=[L2(1.0)])
 
 # Each block solves `min ‖A x_z − b_z‖² + λ ‖x_z‖²` for the values of its slice, and its solution is
 # written into its slice of the result:
 
 ctx = Context(Vector{Float32})
-reco = Tomograph.solve(problem, CGNRSpec(; iterations=30); ctx, eltype=Float32)
+reco = solve(problem, CGNRSpec(; iterations=30); ctx, eltype=Float32)
 summary(reco), norm(parent(reco) - truth) / norm(truth)
 
 #-
@@ -82,8 +81,8 @@ blocks = Blocks(:z, nz) do z, ctx
   Az = JosephProjector(slice, parallel_beam(; angles=views(z), nu=192, nv=1, du=1.0))
   DataTerm(A=Az, AHA=normalOperator(Az), b=vec(scan_slice(Az, z)))
 end
-perblock = LinearInverseProblem(xdomain, blocks; penalties=[Penalty(L2(1.0))])
-reco = Tomograph.solve(perblock, CGNRSpec(; iterations=30); ctx, eltype=Float32)
+perblock = LinearInverseProblem(xdomain, blocks; penalties=[L2(1.0)])
+reco = solve(perblock, CGNRSpec(; iterations=30); ctx, eltype=Float32)
 images_figure(["slice $z, $(length(views(z))) views" => parent(reco)[:, :, z] for z in 1:nz]; colorrange=(0, 0.4), px=200) #hide
 
 # The slices with 90 views are noisier and show faint streaks.
@@ -99,8 +98,8 @@ A3 = JosephProjector(volume, scan3d)
 b3 = A3 * truth
 b3 .+= 0.01f0 * maximum(b3) .* randn(Float32, size(b3))
 whole = LinearInverseProblem(xdomain, DataTerm(A=A3, AHA=normalOperator(A3), b=vec(b3));
-                             penalties=[Penalty(L2(1.0))])
-reco3 = Tomograph.solve(whole, CGNRSpec(; iterations=30); ctx, eltype=Float32)
+                             penalties=[L2(1.0)])
+reco3 = solve(whole, CGNRSpec(; iterations=30); ctx, eltype=Float32)
 norm(parent(reco3) - truth) / norm(truth)
 
 #-

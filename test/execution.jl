@@ -1,6 +1,6 @@
 @testsnippet Executors begin
   using Tomograms
-  using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, Penalty, L1, L2, CGNRSpec, AbstractExecutor,
+  using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, L1, L2, CGNRSpec, AbstractExecutor,
                    Serial, Worker
   import Tomograph: parallelaxes, workers, withworker
   # an executor with two workers in their own tasks, which records what it ran
@@ -20,7 +20,7 @@
     f == fail && error("block $f fails")
     DataTerm(A=A, b=fill(Float64(f), 4))
   end
-  solveit(blocks, ex) = Tomograph.solve(LinearInverseProblem(xdomain, blocks; penalties=[Penalty(L2(1e-9))]),
+  solveit(blocks, ex) = Tomograph.solve(LinearInverseProblem(xdomain, blocks; penalties=[L2(1e-9)]),
                                         CGNRSpec(; iterations=5); ctx, eltype=Float64, executor=ex)
 end
 
@@ -63,7 +63,7 @@ end
     built[] += 1
     DataTerm(A=A, b=fill(Float64(f), 4))
   end
-  p = LinearInverseProblem(xdomain, blocks; penalties=[Penalty(L1(1.0))])
+  p = LinearInverseProblem(xdomain, blocks; penalties=[L1(1.0)])
   @test_throws "use FISTASpec" Tomograph.solve(p, CGNRSpec(); ctx, eltype=Float64)
   @test built[] == 0
 end

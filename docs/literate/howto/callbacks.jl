@@ -7,7 +7,6 @@
 # index of each block before the block is solved, and returns the callbacks for that block.
 
 using Tomograph, Tomograms, CTOperators, LinearOperatorCollection, RegularizedLeastSquares
-using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 nothing #hide
 
@@ -22,7 +21,7 @@ blocks = Blocks(:z, nz) do z, ctx
   DataTerm(A=A, AHA=normalOperator(A), b=vec(A * truth[:, :, z]))
 end
 xdomain = ImageDomain(volume; axes=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3)))
-problem = LinearInverseProblem(xdomain, blocks; penalties=[Penalty(L2(1.0))])
+problem = LinearInverseProblem(xdomain, blocks; penalties=[L2(1.0)])
 nothing #hide
 
 # ## One callback per block
@@ -37,7 +36,7 @@ function track(i)
   convergence[i] = cb
   cb
 end
-Tomograph.solve(problem, CGNRSpec(; iterations=8); ctx=Context(Vector{Float32}), eltype=Float32, callbacks=track)
+solve(problem, CGNRSpec(; iterations=8); ctx=Context(Vector{Float32}), eltype=Float32, callbacks=track)
 [i.z => round.(cb.convMeas[:residual][1:4]; sigdigits=3) for (i, cb) in sort(collect(convergence); by=first)]
 
 # Each entry is a slice with the residuals of its first iterations. Instead of a callback object,

@@ -8,7 +8,6 @@
 # [`@problem`](@ref Tomograph.@problem).
 
 using Tomograph, Tomograms, LinearOperatorCollection, NFFT, RegularizedLeastSquares
-using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec, @problem
 using Tomograms: axiscoords
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
@@ -70,9 +69,9 @@ blocks = Blocks(:time, nt) do t, ctx
   E = encoding(t)
   DataTerm(A=E, AHA=normalOperator(E), b=data[t])
 end
-problem = LinearInverseProblem(xdomain, blocks; penalties=[Penalty(L2(λ))])
+problem = LinearInverseProblem(xdomain, blocks; penalties=[L2(λ)])
 ctx = Context(Vector{ComplexF64})
-reco = Tomograph.solve(problem, CGNRSpec(; iterations); ctx)
+reco = solve(problem, CGNRSpec(; iterations); ctx)
 parent(reco) ≈ result
 
 # The result is the same as the loop's. The frames show texture from the undersampling, even though
@@ -102,12 +101,12 @@ Tomograms.axis(reco, :time)
 # lines after it run once per frame, and the last expression is the data term. The macro expands
 # to the constructors above.
 
-problem = @problem xdomain penalties = [Penalty(L2(λ))] begin
+problem = @problem xdomain penalties = [L2(λ)] begin
   @independent time in 1:nt
   E = encoding(time)
   DataTerm(A=E, AHA=normalOperator(E), b=data[time])
 end
-parent(Tomograph.solve(problem, CGNRSpec(; iterations); ctx)) ≈ result
+parent(solve(problem, CGNRSpec(; iterations); ctx)) ≈ result
 
 # Blocks nest like loops. `@independent z in 1:nz` before `@independent time in 1:nt` would split a
 # stack of slices first and share what is computed per slice among its frames.

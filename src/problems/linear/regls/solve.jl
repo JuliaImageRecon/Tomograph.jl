@@ -222,7 +222,8 @@ splits(::Union{ADMMSpec,SplitBregmanSpec}) = true
 # whose innermost term is L2 (:l2, which the L2-folding solvers would take for their L2 term), or
 # any other term applied by its proximal map (:prox)
 role(q::OnPart) = role(q.term)
-role(q::Penalty) = isl2(q) ? :fold : q.term isa L2 ? :l2 : :prox
+role(q::AbstractPenalty) = q isa L2 ? :fold : :prox
+role(q::Transformed) = role(q.term) in (:fold, :l2) ? :l2 : :prox
 role(::AbstractConstraint) = :projection
 function role(r::RegularizedLeastSquares.AbstractRegularization)
   T = RegularizedLeastSquares.sinktype(r)
@@ -253,7 +254,7 @@ function check(p::LinearInverseProblem, spec::RegLSSpec)
   end
   roles = map(role, p.penalties)
   if foldsL2(spec)
-    :l2 in roles && throw(ArgumentError("$name takes L2 penalties only as Penalty(L2(lambda)) without a transform; " *
+    :l2 in roles && throw(ArgumentError("$name takes L2 penalties only without a transform; " *
                                         "for an L2 penalty of a transform use FISTASpec"))
     nprox = count(==(:prox), roles)
   else

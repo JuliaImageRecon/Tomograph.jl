@@ -1,5 +1,9 @@
 # Extending
 
+These are the interfaces for packages that extend Tomograph: a modality with its own domains, a
+new solver backend, or a new executor. They are public but not exported; import them to add
+methods. [Write an Executor](@ref) walks through the executor interface.
+
 ## Domains
 
 A modality package defines domains for unknowns without a grid as subtypes of
@@ -13,17 +17,19 @@ Tomograph.allocate
 ## Backends
 
 A backend defines an abstract subtype of `AbstractLinearSolverSpec` with one spec per solver, and
-implements `check`, `init` and `solve!` for it. Its own terms pass through with `isbackendterm`.
+implements `check`, `init` and `solve!` for it; `init` and `solve!` are the functions of
+CommonSolve.jl. Its own terms pass through with `isbackendterm`. New penalty functions are
+subtypes of `AbstractPenalty`, which a backend translates.
 
 ```@docs
+Tomograph.AbstractInverseProblem
 Tomograph.AbstractLinearSolverSpec
+Tomograph.AbstractPenalty
 Tomograph.BlockProblem
 Tomograph.check
 Tomograph.init
 Tomograph.solve!
 Tomograph.isbackendterm
-Tomograph.RegLSSpec
-Tomograph.RegLSState
 ```
 
 ## Executors

@@ -6,8 +6,6 @@
 # that loop and turn it into nested [`Blocks`](@ref Tomograph.Blocks).
 
 using Tomograph, Tomograms, LinearAlgebra
-using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec, @blocks, @problem, @storage,
-                 @context
 
 # A toy acquisition: 3 slices of 4 × 4 pixels, measured twice each. The operator depends on the
 # slice, and the data on slice and repetition. `encoding` counts how often it is called.
@@ -26,7 +24,7 @@ nothing #hide
 # always `1:n`, the numbers of the blocks. The statements after it run once per block of that axis.
 # The operator is built once per slice and shared by both repetitions:
 
-problem = @problem xdomain penalties = [Penalty(L2(1e-6))] begin
+problem = @problem xdomain penalties = [L2(1e-6)] begin
   @independent z in 1:nz
   E = encoding(z)
   @independent repetition in 1:nrep
@@ -36,7 +34,7 @@ end
 # Building the problem runs none of the block code yet. `solve` runs it once per block:
 
 calls[] = 0
-reco = Tomograph.solve(problem, CGNRSpec(; iterations=20); ctx=Context(Vector{Float64}), eltype=Float64)
+reco = solve(problem, CGNRSpec(; iterations=20); ctx=Context(Vector{Float64}), eltype=Float64)
 calls[], parent(reco)[1, 1, :, :]
 
 # The output shows three calls of `encoding` for six blocks, and the value of pixel (1, 1) of every
@@ -84,7 +82,7 @@ problem = LinearInverseProblem(xdomain, Blocks(:z, nz) do z, ctx
   Blocks(:repetition, nrep) do repetition, ctx
     DataTerm(A=E, b=E * fill(Float64(10z + repetition), 16))
   end
-end; penalties=[Penalty(L2(1e-6))])
+end; penalties=[L2(1e-6)])
 
 # When every block has the same term, `Blocks(:repetition, term, nrep)` shares one term without a
 # function; when the terms exist already, `Blocks(:repetition, [term1, term2])` takes them as a

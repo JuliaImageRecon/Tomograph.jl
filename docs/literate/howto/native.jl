@@ -8,7 +8,6 @@
 # projector of a modality package. This page solves one small CT problem with each.
 
 using Tomograph, Tomograms, CTOperators, LinearOperatorCollection, LinearOperators, SparseArrays, LinearAlgebra
-using Tomograph: Context, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
 
@@ -18,8 +17,8 @@ truth = Float32.(slice_phantom(grid))
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
 ctx = Context(Vector{Float32})
 function reconstruct(A, b)
-  problem = LinearInverseProblem(xdomain, DataTerm(A=A, AHA=normalOperator(A), b=b); penalties=[Penalty(L2(1.0))])
-  Tomograph.solve(problem, CGNRSpec(; iterations=40); ctx, eltype=Float32)
+  problem = LinearInverseProblem(xdomain, DataTerm(A=A, AHA=normalOperator(A), b=b); penalties=[L2(1.0)])
+  solve(problem, CGNRSpec(; iterations=40); ctx, eltype=Float32)
 end
 nothing #hide
 

@@ -1,6 +1,6 @@
 @testsnippet Slices begin
   using Tomograms
-  using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec, @blocks, @problem,
+  using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, L2, CGNRSpec, @blocks, @problem,
                    @storage, @context, independentaxes
   g = GridGeometry((4, 3, 2))
   xdom = ImageDomain(g; axes=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3), repetition=1:3))
@@ -66,7 +66,7 @@ end
     DataTerm(A=Az, b=data[:, z, repetition])
   end
   @test independentaxes(sliceblocks(data), ctx) == (z=2, repetition=3)
-  prob = @problem xdom penalties = [Penalty(L2(1e-3))] begin
+  prob = @problem xdom penalties = [L2(1e-3)] begin
     @independent z in 1:2
     Az = A(z)
     @independent repetition in 1:3

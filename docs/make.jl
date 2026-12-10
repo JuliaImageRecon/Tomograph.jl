@@ -69,9 +69,11 @@ makedocs(;
       "Independent and Coupled Values" => "generated/explanation/independence.md",
     ],
     "Reference" => [
-      "Problems" => "reference/problems.md",
+      "Problems and Domains" => "reference/problems.md",
+      "Penalties and Constraints" => "reference/penalties.md",
       "Blocks and Macros" => "reference/blocks.md",
-      "Solving and Backends" => "reference/solving.md",
+      "Solving and Executors" => "reference/solving.md",
+      "RegularizedLeastSquares Solvers" => "reference/regls.md",
       "Extending" => "reference/extending.md",
     ],
   ],

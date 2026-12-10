@@ -7,7 +7,6 @@
 # first directly and then wrapped as a `LinearOperator`.
 
 using Tomograph, Tomograms, LinearAlgebra, LinearOperators, LinearOperatorCollection
-using Tomograph: Context, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
 nothing #hide
@@ -73,8 +72,8 @@ truth = slice_phantom(grid)
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
 ctx = Context(Vector{Float64})
 problem = LinearInverseProblem(xdomain, DataTerm(A=A, AHA=normalOperator(A), b=A * vec(truth));
-                               penalties=[Penalty(L2(1e-2))])
-onedirection = Tomograph.solve(problem, CGNRSpec(; iterations=100); ctx, eltype=Float64)
+                               penalties=[L2(1e-2)])
+onedirection = solve(problem, CGNRSpec(; iterations=100); ctx, eltype=Float64)
 nothing #hide
 
 # ## As a linear operator
@@ -89,8 +88,8 @@ linearoperator(A::WindowSum) =
 L = linearoperator(A)
 T = LinearOperator(Float64, 64^2, 64^2, true, true, (y, x) -> copyto!(y, vec(permutedims(reshape(x, 64, 64)))))
 E = vcat(L, L * T)
-problem = LinearInverseProblem(xdomain, DataTerm(A=E, b=E * vec(truth)); penalties=[Penalty(L2(1e-2))])
-twodirections = Tomograph.solve(problem, CGNRSpec(; iterations=100); ctx, eltype=Float64)
+problem = LinearInverseProblem(xdomain, DataTerm(A=E, b=E * vec(truth)); penalties=[L2(1e-2)])
+twodirections = solve(problem, CGNRSpec(; iterations=100); ctx, eltype=Float64)
 images_figure(["phantom" => Tomogram(truth, grid), "sums along x" => onedirection, #hide
                "sums along x and y" => twodirections]; truth=Tomogram(truth, grid)) #hide
 

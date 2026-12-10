@@ -1,6 +1,6 @@
 @testsnippet Solvers begin
   using Tomograms, RegularizedLeastSquares, Random
-  using Tomograph: Context, DataTerm, LinearInverseProblem, Penalty, L1, L2, PositiveProjection, CGNRSpec,
+  using Tomograph: Context, DataTerm, LinearInverseProblem, Transformed, L1, L2, PositiveProjection, CGNRSpec,
                    KaczmarzSpec, FISTASpec, OptISTASpec, POGMSpec, ADMMSpec, SplitBregmanSpec, DirectSolverSpec,
                    PseudoInverseSpec, OSSARTSpec
   n = 16
@@ -21,19 +21,19 @@ end
 
 @testitem "Solvers: every option reaches the solver" tags = [:solvers] setup = [Solvers] begin
   @test compare(CGNRSpec(; iterations=7, relTol=1e-3), CGNR(A; reg=L2Regularization(0.1), iterations=7, relTol=1e-3);
-                penalties=[Penalty(L2(0.1))])
+                penalties=[L2(0.1)])
   @test compare(KaczmarzSpec(; iterations=5, shuffleRows=true, seed=7),
                 Kaczmarz(A; reg=[L2Regularization(0.1), L1Regularization(1e-3)], iterations=5, shuffleRows=true,
-                         seed=7); penalties=[Penalty(L2(0.1)), Penalty(L1(1e-3))])
+                         seed=7); penalties=[L2(0.1), L1(1e-3)])
   @test compare(FISTASpec(; iterations=20, rho=0.01, restart=:gradient),
                 FISTA(A; reg=TransformedRegularization(L1Regularization(1e-3), W), iterations=20, rho=0.01,
-                      restart=:gradient); penalties=[Penalty(L1(1e-3); transform=W)])
+                      restart=:gradient); penalties=[Transformed(W, L1(1e-3))])
   @test compare(OptISTASpec(; iterations=20), OptISTA(A; reg=L1Regularization(1e-3), iterations=20);
-                penalties=[Penalty(L1(1e-3))])
+                penalties=[L1(1e-3)])
   @test compare(POGMSpec(; iterations=20, sigma_fac=0.5), POGM(A; reg=L1Regularization(1e-3), iterations=20,
-                                                              sigma_fac=0.5); penalties=[Penalty(L1(1e-3))])
-  @test compare(DirectSolverSpec(), DirectSolver(A; reg=[L2Regularization(0.1)]); penalties=[Penalty(L2(0.1))])
-  @test compare(PseudoInverseSpec(), PseudoInverse(A; reg=[L2Regularization(0.1)]); penalties=[Penalty(L2(0.1))])
+                                                              sigma_fac=0.5); penalties=[L1(1e-3)])
+  @test compare(DirectSolverSpec(), DirectSolver(A; reg=[L2Regularization(0.1)]); penalties=[L2(0.1)])
+  @test compare(PseudoInverseSpec(), PseudoInverse(A; reg=[L2Regularization(0.1)]); penalties=[L2(0.1)])
   @test compare(OSSARTSpec(; iterations=5, relaxation=0.5), OSSART(A; iterations=5, relaxation=0.5))
   rows = RegularizedLeastSquares.LinearOperatorCollection.RowBlockOp(A, 4)
   @test compare(OSSARTSpec(; iterations=5), OSSART(A; blocks=rows, iterations=5); term=DataTerm(A=rows, b=b))
@@ -44,25 +44,25 @@ end
   eye = RegularizedLeastSquares.opEye(Float64, n; S=Vector{Float64})
   @test compare(ADMMSpec(; iterations=10, rho=0.5),
                 ADMM(A; reg=[L1Regularization(1e-3), L2Regularization(1e-2)], regTrafo=[G, eye], iterations=10,
-                     rho=0.5); penalties=[Penalty(L1(1e-3); transform=G), Penalty(L2(1e-2))])
+                     rho=0.5); penalties=[Transformed(G, L1(1e-3)), L2(1e-2)])
   @test compare(SplitBregmanSpec(; iterations=5),
                 SplitBregman(A; reg=[L1Regularization(1e-3), PositiveRegularization()], regTrafo=[G], iterations=5);
-                penalties=[Penalty(L1(1e-3); transform=G)], constraints=[PositiveProjection()])
+                penalties=[Transformed(G, L1(1e-3))], constraints=[PositiveProjection()])
   # from the normal equations
   @test compare(ADMMSpec(), ADMM(nothing; AHA=A' * A, reg=[L1Regularization(1e-3)], regTrafo=[G]);
-                term=DataTerm(AHA=A' * A, AHb=A' * b), data=A' * b, penalties=[Penalty(L1(1e-3); transform=G)])
+                term=DataTerm(AHA=A' * A, AHb=A' * b), data=A' * b, penalties=[Transformed(G, L1(1e-3))])
   # with a basis that is not orthogonal: the transform acts on the image B c
   B = rand(n, n)
   @test compare(ADMMSpec(), ADMM(A * B; reg=[L1Regularization(1e-3)], regTrafo=[G * B]);
-                term=DataTerm(A=A * B, b=b, basis=B), penalties=[Penalty(L1(1e-3); transform=G)], image=c -> B * c)
+                term=DataTerm(A=A * B, b=b, basis=B), penalties=[Transformed(G, L1(1e-3))], image=c -> B * c)
 end
 
 @testitem "Solvers: what the specs check" tags = [:solvers] setup = [Solvers] begin
   solveit(spec; term=DataTerm(A=A, b=b), kwargs...) =
     Tomograph.solve(LinearInverseProblem(xdom, term; kwargs...), spec; ctx, eltype=Float64)
-  @test solveit(ADMMSpec(); penalties=[Penalty(L1(1e-3)), Penalty(L1(1e-3); transform=W), Penalty(L2(1.0))]) isa
+  @test solveit(ADMMSpec(); penalties=[L1(1e-3), Transformed(W, L1(1e-3)), L2(1.0)]) isa
         Tomogram
-  @test_throws "allows 1 penalties" solveit(OSSARTSpec(); penalties=[Penalty(L1(1.0)), Penalty(L2(1.0))])
+  @test_throws "allows 1 penalties" solveit(OSSARTSpec(); penalties=[L1(1.0), L2(1.0)])
   @test_throws "as a matrix" solveit(DirectSolverSpec(); term=DataTerm(A=RegularizedLeastSquares.opEye(Float64, n),
                                                                       b=b[1:n]))
   @test_throws "needs the forward operator" solveit(OSSARTSpec(); term=DataTerm(AHA=A' * A, AHb=A' * b))

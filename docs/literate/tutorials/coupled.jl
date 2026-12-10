@@ -5,7 +5,6 @@
 # as one block whose operator couples them, from undersampled data.
 
 using Tomograph, Tomograms, LinearOperatorCollection, FFTW
-using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
 nothing #hide
@@ -51,8 +50,8 @@ blocks = Blocks(:coil, nc) do c, ctx
   DataTerm(A=S * F, b=data[c])
 end
 ctx = Context(Vector{ComplexF64})
-separate = LinearInverseProblem(coildomain, blocks; penalties=[Penalty(L2(1e-3))])
-coilimages = Tomograph.solve(separate, CGNRSpec(; iterations=20); ctx)
+separate = LinearInverseProblem(coildomain, blocks; penalties=[L2(1e-3)])
+coilimages = solve(separate, CGNRSpec(; iterations=20); ctx)
 rss(images) = sqrt.(dropdims(sum(abs2, images; dims=3); dims=3))
 combined = rss(parent(coilimages)) ./ rss(cat(sensitivities...; dims=3))
 images_figure(["coil image $c" => Tomogram(abs.(parent(coilimages)[:, :, c]), grid) for c in 1:nc]; #hide
@@ -72,8 +71,8 @@ images_figure(["coil image $c" => Tomogram(abs.(parent(coilimages)[:, :, c]), gr
 E = vcat([coil(c) for c in 1:nc]...)
 imagedomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
 problem = LinearInverseProblem(imagedomain, DataTerm(A=E, AHA=normalOperator(E), b=vcat(data...));
-                               penalties=[Penalty(L2(1e-3))])
-reco = Tomograph.solve(problem, CGNRSpec(; iterations=20); ctx)
+                               penalties=[L2(1e-3)])
+reco = solve(problem, CGNRSpec(; iterations=20); ctx)
 images_figure(["phantom" => Tomogram(truth, grid), "coils one by one" => Tomogram(combined, grid), #hide
                "coils together" => reco]; truth=Tomogram(truth, grid), colorrange=(0, 0.6), px=230) #hide
 

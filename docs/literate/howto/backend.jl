@@ -8,7 +8,6 @@
 # Here we penalize only the values outside a region of interest.
 
 using Tomograph, Tomograms, CTOperators, LinearOperatorCollection, RegularizedLeastSquares
-using Tomograph: Context, DataTerm, LinearInverseProblem, Penalty, L2, FISTASpec
 using Tomograms: axiscoords
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
@@ -37,9 +36,9 @@ nothing #hide
 
 outside = vec([hypot(x, y) > 60 for x in axiscoords(grid, 1), y in axiscoords(grid, 2)])
 masked = MaskedRegularization(L2Regularization(500.0), outside)
-withmask = Tomograph.solve(LinearInverseProblem(xdomain, term; penalties=[masked]), FISTASpec(; iterations=100);
+withmask = solve(LinearInverseProblem(xdomain, term; penalties=[masked]), FISTASpec(; iterations=100);
                            ctx, eltype=Float32)
-nomask = Tomograph.solve(LinearInverseProblem(xdomain, term), FISTASpec(; iterations=100); ctx, eltype=Float32)
+nomask = solve(LinearInverseProblem(xdomain, term), FISTASpec(; iterations=100); ctx, eltype=Float32)
 images_figure(["phantom" => Tomogram(truth, grid), "no penalty" => nomask, "penalty outside" => withmask]; #hide
               truth=Tomogram(truth, grid), colorrange=(0, 0.4)) #hide
 

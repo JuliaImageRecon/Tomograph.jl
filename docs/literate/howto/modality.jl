@@ -24,7 +24,6 @@ include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
 module ToyCT
 
 using Tomograph, Tomograms, CTOperators, LinearOperatorCollection
-using Tomograph: Context, DataTerm, Penalty, L2, CGNRSpec, PositiveProjection, Serial, @problem, @storage
 
 struct Acquisition
   angles::Vector{Float64}           # view angles (rad)
@@ -63,11 +62,11 @@ function reconstruct(acq::Acquisition; matrix=128, fov=128.0, lambda=1.0, iterat
                      storage=Vector{Float32}, executor=Serial(), water=0.2)
   xdomain = imagedomain(acq, matrix, fov)
   A = projector(acq, xdomain, storage)
-  problem = @problem xdomain penalties = [Penalty(L2(lambda))] constraints = [PositiveProjection()] begin
+  problem = @problem xdomain penalties = [L2(lambda)] constraints = [PositiveProjection()] begin
     @independent z in 1:length(acq.heights)
     DataTerm(A=A, AHA=normalOperator(A), b=convert(@storage, vec(acq.sinograms[:, :, z])))
   end
-  image = Tomograph.solve(problem, CGNRSpec(; iterations); ctx=Context(storage), eltype=Float32, executor)
+  image = solve(problem, CGNRSpec(; iterations); ctx=Context(storage), eltype=Float32, executor)
   ## 4. The result: Hounsfield units, the attenuation relative to that of water
   parent(image) .= 1000 .* (parent(image) .- water) ./ water
   image

@@ -16,7 +16,6 @@
 # applies `A'A`, so for an operator like a projector it doesn't make the iterations cheaper.
 
 using Tomograph, Tomograms, CTOperators, LinearOperatorCollection
-using Tomograph: Context, DataTerm, LinearInverseProblem, Penalty, L2, CGNRSpec, KaczmarzSpec
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
 
@@ -37,13 +36,13 @@ length(b), n^2
 # builds the normal operator of the projector, and `A'b` is computed once:
 
 AHA, AHb = normalOperator(A), adjoint(A) * b
-problem = LinearInverseProblem(xdomain, DataTerm(AHA=AHA, AHb=vec(AHb)); penalties=[Penalty(L2(1.0))])
-normal = Tomograph.solve(problem, CGNRSpec(; iterations=30); ctx, eltype=Float32)
+problem = LinearInverseProblem(xdomain, DataTerm(AHA=AHA, AHb=vec(AHb)); penalties=[L2(1.0)])
+normal = solve(problem, CGNRSpec(; iterations=30); ctx, eltype=Float32)
 nothing #hide
 
 # The same with `A` and `b`:
 
-full = Tomograph.solve(LinearInverseProblem(xdomain, DataTerm(A=A, AHA=AHA, b=b); penalties=[Penalty(L2(1.0))]),
+full = solve(LinearInverseProblem(xdomain, DataTerm(A=A, AHA=AHA, b=b); penalties=[L2(1.0)]),
                        CGNRSpec(; iterations=30); ctx, eltype=Float32)
 images_figure(["from A and b" => full, "from A'A and A'b" => normal]; truth=Tomogram(truth, grid)) #hide
 
@@ -53,7 +52,7 @@ images_figure(["from A and b" => full, "from A'A and A'b" => normal]; truth=Tomo
 # backend throws an error when the block is set up:
 
 try
-  Tomograph.solve(problem, KaczmarzSpec(; iterations=5); ctx, eltype=Float32)
+  solve(problem, KaczmarzSpec(; iterations=5); ctx, eltype=Float32)
 catch err
   sprint(showerror, err)
 end

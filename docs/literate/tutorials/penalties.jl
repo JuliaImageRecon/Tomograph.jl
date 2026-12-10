@@ -6,8 +6,6 @@
 # different choices.
 
 using Tomograph, Tomograms, CTOperators, LinearOperatorCollection
-using Tomograph: Context, DataTerm, LinearInverseProblem, Penalty, L2, TV, PositiveProjection, CGNRSpec,
-                 FISTASpec
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
 using Random
@@ -26,7 +24,7 @@ b .+= 0.02f0 * maximum(b) .* randn(Float32, size(b))
 term = DataTerm(A=A, AHA=normalOperator(A), b=vec(b))
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
 ctx = Context(Vector{Float32})
-solvewith(spec; kwargs...) = Tomograph.solve(LinearInverseProblem(xdomain, term; kwargs...), spec; ctx, eltype=Float32)
+solvewith(spec; kwargs...) = solve(LinearInverseProblem(xdomain, term; kwargs...), spec; ctx, eltype=Float32)
 nothing #hide
 
 # ## An L2 penalty
@@ -39,7 +37,7 @@ nothing #hide
 
 cgnr = CGNRSpec(; iterations=50)
 plain = solvewith(cgnr)
-mild, strong = solvewith(cgnr; penalties=[Penalty(L2(10.0))]), solvewith(cgnr; penalties=[Penalty(L2(200.0))])
+mild, strong = solvewith(cgnr; penalties=[L2(10.0)]), solvewith(cgnr; penalties=[L2(200.0)])
 images_figure(["no penalty" => plain, "λ = 10" => mild, "λ = 200" => strong]; truth=Tomogram(truth, grid), #hide
               colorrange=(0, 0.4)) #hide
 
@@ -62,9 +60,9 @@ images_figure(["no penalty" => plain, "λ = 10" => mild, "λ = 200" => strong]; 
 # constraint, each with 100 iterations:
 
 fista = FISTASpec(; iterations=100)
-free = solvewith(fista; penalties=[Penalty(L2(10.0))])
-positive = solvewith(fista; penalties=[Penalty(L2(10.0))], constraints=[PositiveProjection()])
-cut = solvewith(cgnr; penalties=[Penalty(L2(10.0))], constraints=[PositiveProjection()])
+free = solvewith(fista; penalties=[L2(10.0)])
+positive = solvewith(fista; penalties=[L2(10.0)], constraints=[PositiveProjection()])
+cut = solvewith(cgnr; penalties=[L2(10.0)], constraints=[PositiveProjection()])
 images_figure(["CGNR, cut off" => cut, "FISTA" => free, "FISTA, nonnegative" => positive]; #hide
               truth=Tomogram(truth, grid), colorrange=(0, 0.4)) #hide
 
@@ -78,7 +76,7 @@ images_figure(["CGNR, cut off" => cut, "FISTA" => free, "FISTA, nonnegative" => 
 # along the dimensions of the domain, and Tomograph passes the shape of the image to the solver.
 # CGNR doesn't support TV, so we use FISTA:
 
-tv = solvewith(fista; penalties=[Penalty(TV(3.0))], constraints=[PositiveProjection()])
+tv = solvewith(fista; penalties=[TV(3.0)], constraints=[PositiveProjection()])
 images_figure(["L2, nonnegative" => positive, "total variation, nonnegative" => tv]; #hide
               truth=Tomogram(truth, grid), colorrange=(0, 0.4)) #hide
 
