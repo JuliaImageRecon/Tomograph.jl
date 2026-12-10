@@ -1,5 +1,5 @@
-# What each solver of RegularizedLeastSquares takes (check, before any block is built) and how it is
-# built for one block (init), one method per solver or group of solvers that take the same; and
+# What each solver of RegularizedLeastSquares takes (check, before any subproblem is built) and how it is
+# built for one subproblem (init), one method per solver or group of solvers that take the same; and
 # solve! for all of them
 
 # --- check -------------------------------------------------------------------------------------
@@ -46,7 +46,7 @@ end
 """
     RegLSState
 
-The solver of RegularizedLeastSquares for one block and the data it runs on.
+The solver of RegularizedLeastSquares for one subproblem and the data it runs on.
 """
 struct RegLSState{S,D,X}
   solver::S
@@ -54,60 +54,60 @@ struct RegLSState{S,D,X}
   x0::X
 end
 
-init(bp::BlockProblem, spec::CGNRSpec; ctx::Context) = normalstate(RLS.CGNR, bp, spec, foldingterms(bp, spec))
+init(sp::Subproblem, spec::CGNRSpec; ctx::Context) = normalstate(RLS.CGNR, sp, spec, foldingterms(sp, spec))
 
-function init(bp::BlockProblem, spec::KaczmarzSpec; ctx::Context)
-  t = bp.term
+function init(sp::Subproblem, spec::KaczmarzSpec; ctx::Context)
+  t = sp.term
   # Kaczmarz works on the rows of A and the entries of b
   (t.A === nothing || t.b === nothing) &&
     throw(ArgumentError("KaczmarzSpec needs the forward operator A and the data b: it works on the rows of A"))
-  reg = foldingterms(bp, spec; perentry=true)
+  reg = foldingterms(sp, spec; perentry=true)
   RegLSState(RLS.Kaczmarz(t.A; regoption(reg)..., options(spec)...), t.b, t.x0)
 end
 
-init(bp::BlockProblem, spec::DirectSolverSpec; ctx::Context) = factorized(RLS.DirectSolver, bp, spec)
-init(bp::BlockProblem, spec::PseudoInverseSpec; ctx::Context) = factorized(RLS.PseudoInverse, bp, spec)
-function factorized(solver, bp, spec)
-  t, name = bp.term, nameof(typeof(spec))
+init(sp::Subproblem, spec::DirectSolverSpec; ctx::Context) = factorized(RLS.DirectSolver, sp, spec)
+init(sp::Subproblem, spec::PseudoInverseSpec; ctx::Context) = factorized(RLS.PseudoInverse, sp, spec)
+function factorized(solver, sp, spec)
+  t, name = sp.term, nameof(typeof(spec))
   # the solver factorizes A'A or decomposes A
   t.A isa AbstractMatrix && t.b !== nothing ||
     throw(ArgumentError("$name needs A as a matrix and the data b, got A of type $(typeof(t.A))"))
-  reg = foldingterms(bp, spec)
+  reg = foldingterms(sp, spec)
   # it needs an L2 term among its terms: weight zero when the problem has none
   isempty(reg) || any(r -> RLS.sinktype(r) <: RLS.L2Regularization, reg) || pushfirst!(reg, RLS.L2Regularization(0.0))
   RegLSState(solver(t.A; regoption(reg)..., options(spec)...), t.b, t.x0)
 end
 
-init(bp::BlockProblem, spec::FISTASpec; ctx::Context) = proxgradient(RLS.FISTA, bp, spec)
-init(bp::BlockProblem, spec::OptISTASpec; ctx::Context) = proxgradient(RLS.OptISTA, bp, spec)
-init(bp::BlockProblem, spec::POGMSpec; ctx::Context) = proxgradient(RLS.POGM, bp, spec)
-function proxgradient(solver, bp, spec)
-  reg = allterms(bp)
+init(sp::Subproblem, spec::FISTASpec; ctx::Context) = proxgradient(RLS.FISTA, sp, spec)
+init(sp::Subproblem, spec::OptISTASpec; ctx::Context) = proxgradient(RLS.OptISTA, sp, spec)
+init(sp::Subproblem, spec::POGMSpec; ctx::Context) = proxgradient(RLS.POGM, sp, spec)
+function proxgradient(solver, sp, spec)
+  reg = allterms(sp)
   # the solver needs a term with a proximal map besides the projections: L1 with weight zero
   isempty(reg) || any(r -> role(r) != :projection, reg) || pushfirst!(reg, RLS.L1Regularization(0.0))
-  normalstate(solver, bp, spec, reg)
+  normalstate(solver, sp, spec, reg)
 end
 
-init(bp::BlockProblem, spec::ADMMSpec; ctx::Context) = splitting(RLS.ADMM, bp, spec, ctx)
-init(bp::BlockProblem, spec::SplitBregmanSpec; ctx::Context) = splitting(RLS.SplitBregman, bp, spec, ctx)
-function splitting(solver, bp, spec, ctx)
-  reg, regTrafo = splitterms(bp, ctx)
-  normalstate(solver, bp, spec, isempty(reg) ? (;) : (; reg, regTrafo))
+init(sp::Subproblem, spec::ADMMSpec; ctx::Context) = splitting(RLS.ADMM, sp, spec, ctx)
+init(sp::Subproblem, spec::SplitBregmanSpec; ctx::Context) = splitting(RLS.SplitBregman, sp, spec, ctx)
+function splitting(solver, sp, spec, ctx)
+  reg, regTrafo = splitterms(sp, ctx)
+  normalstate(solver, sp, spec, isempty(reg) ? (;) : (; reg, regTrafo))
 end
 
-function init(bp::BlockProblem, spec::OSSARTSpec; ctx::Context)
-  t = bp.term
+function init(sp::Subproblem, spec::OSSARTSpec; ctx::Context)
+  t = sp.term
   # OSSART works on blocks of rows of A
   (t.A === nothing || t.b === nothing) &&
     throw(ArgumentError("OSSARTSpec needs the forward operator A and the data b: it works on blocks of rows of A"))
   blocks = t.A isa RLS.LinearOperatorCollection.RowBlockOp ? (; blocks=t.A) : (;)
-  RegLSState(RLS.OSSART(t.A; blocks..., regoption(allterms(bp))..., options(spec)...), t.b, t.x0)
+  RegLSState(RLS.OSSART(t.A; blocks..., regoption(allterms(sp))..., options(spec)...), t.b, t.x0)
 end
 
 # A solver on the normal equations: from AHA and AHb when AHb is given, otherwise from A and b (and
 # AHA if given). `reg` are its terms, or the keywords of its terms.
-function normalstate(solver, bp, spec, reg)
-  t = bp.term
+function normalstate(solver, sp, spec, reg)
+  t = sp.term
   opts = (; (reg isa NamedTuple ? reg : regoption(reg))..., options(spec)...)
   if t.AHb !== nothing
     RegLSState(solver(nothing; AHA=t.AHA === nothing ? t.A' * t.A : t.AHA, opts...), t.AHb, t.x0)

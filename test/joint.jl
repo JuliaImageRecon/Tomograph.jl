@@ -1,6 +1,6 @@
 @testsnippet Background begin
   using Tomograms, RegularizedLeastSquares
-  using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, JointDomain, OnPart, L2, PositiveProjection,
+  using Tomograph: Context, Separable, DataTerm, LinearInverseProblem, JointDomain, OnPart, L2, PositiveProjection,
                    RealProjection, CGNRSpec, KaczmarzSpec
   # a domain the modality defines: background coefficients, no grid
   struct BackgroundDomain{A<:NamedTuple} <: Tomograms.AbstractDomain
@@ -17,7 +17,7 @@
   background = BackgroundDomain((coefficient=1:K, frame=1:L))
   xdom = JointDomain(particles=particles, background=background)
   ctx = Context(Vector{Float64})
-  perframe = Blocks(:frame, L) do f, ctx
+  perframe = Separable(:frame, L) do f, ctx
     DataTerm(A=G, b=u[:, f])
   end
 end
@@ -27,20 +27,20 @@ end
   @test_throws ArgumentError JointDomain()
   @test_throws ArgumentError JointDomain(particles=particles, background=rand(3))
   @test LinearInverseProblem(xdom, perframe) isa LinearInverseProblem
-  # the independent axis must be in every part
+  # the separable dimension must be in every part
   nobg = JointDomain(particles=particles, background=BackgroundDomain((coefficient=1:K,)))
   @test_throws ArgumentError LinearInverseProblem(nobg, perframe)
-  # sizes: the block's unknown is both parts; checked when the block is built
-  onlyS = LinearInverseProblem(xdom, Blocks(:frame, L) do f, ctx
+  # sizes: the subproblem's unknown is both parts; checked when the subproblem is built
+  onlyS = LinearInverseProblem(xdom, Separable(:frame, L) do f, ctx
     DataTerm(A=S, b=u[:, f])
   end)
   @test_throws DimensionMismatch Tomograph.solve(onlyS, KaczmarzSpec(); ctx, eltype=Float64)
-  @test_throws DimensionMismatch LinearInverseProblem(xdom, Blocks(:frame, DataTerm(A=S, b=u[:, 1]), L))
+  @test_throws DimensionMismatch LinearInverseProblem(xdom, Separable(:frame, DataTerm(A=S, b=u[:, 1]), L))
   # OnPart
   @test_throws ArgumentError OnPart(:particles, OnPart(:background, PositiveProjection()))
   @test_throws ArgumentError LinearInverseProblem(xdom, perframe; constraints=[OnPart(:foreground, PositiveProjection())])
   @test_throws ArgumentError LinearInverseProblem(xdom, perframe; penalties=[OnPart(:particles, PositiveProjection())])
-  @test_throws ArgumentError LinearInverseProblem(particles, Blocks(:frame, L) do f, ctx
+  @test_throws ArgumentError LinearInverseProblem(particles, Separable(:frame, L) do f, ctx
     DataTerm(A=S, b=u[:, f])
   end; constraints=[OnPart(:particles, PositiveProjection())])
 end
@@ -72,7 +72,7 @@ end
 end
 
 @testitem "JointDomain: temporal regularization" tags = [:joint] setup = [Background] begin
-  # no independent axis: particles at J keyframes, background at Γ background keyframes, coupled
+  # no separable dimension: particles at J keyframes, background at Γ background keyframes, coupled
   # by the modality's operator
   J, Γ = 3, 2
   keyframes = ImageDomain(g; axes=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3), keyframe=1:J))

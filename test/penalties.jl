@@ -51,7 +51,7 @@ end
   # also without an L2 penalty, and with the other penalty as a term of the backend
   img = solveit(KaczmarzSpec(; iterations=20); penalties=[L1Regularization(1e-3)])
   @test vec(parent(img)) ≈ solve!(Kaczmarz(A; reg=[L1Regularization(1e-3)], iterations=20), b)
-  # what the constructors refuse or would misread, refused before any block
+  # what the constructors refuse or would misread, refused before any subproblem
   W = rand(n, n)
   @test_throws "allows 1 penalties besides plain L2" solveit(KaczmarzSpec();
                                                                penalties=[L1(1.0), L1(2.0)])

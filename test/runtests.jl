@@ -1,7 +1,7 @@
 # Test items (TestItemRunner): run all with `Pkg.test()`, a selection by tags with e.g.
 # `Pkg.test(test_args=["aqua"])`, single items from VS Code.
 #
-# Tags: :aqua, :blocks, :macros, :joint, :penalties, :execution, :solvers, :terms, :gpu
+# Tags: :aqua, :separable, :macros, :joint, :penalties, :execution, :solvers, :terms, :gpu
 # Items tagged :gpu run on Array here and on JLArrays or a GPU with `julia test/gpu/run.jl <backend>`.
 
 using TestItemRunner

@@ -1,26 +1,26 @@
 @testsnippet Executors begin
   using Tomograms
-  using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, L1, L2, CGNRSpec, AbstractExecutor,
+  using Tomograph: Context, Separable, DataTerm, LinearInverseProblem, L1, L2, CGNRSpec, AbstractExecutor,
                    Serial, Worker
-  import Tomograph: parallelaxes, workers, withworker
+  import Tomograph: paralleldims, workers, withworker
   # an executor with two workers in their own tasks, which records what it ran
   struct TwoWorkers <: AbstractExecutor
-    axes::Tuple{Vararg{Symbol}}
+    dimensions::Tuple{Vararg{Symbol}}
     prepared::Vector{Int}
   end
-  TwoWorkers(axes...) = TwoWorkers(axes, Int[])
-  parallelaxes(ex::TwoWorkers) = ex.axes
+  TwoWorkers(dimensions...) = TwoWorkers(dimensions, Int[])
+  paralleldims(ex::TwoWorkers) = ex.dimensions
   workers(::TwoWorkers, ctx::Context) = [Worker(1, ctx), Worker(2, ctx)]
   withworker(f, ex::TwoWorkers, w::Worker) = (push!(ex.prepared, w.id); f())
   g = GridGeometry((2, 2))
   xdomain = ImageDomain(g; axes=(x=GridAxis(1), y=GridAxis(2), frame=1:6))
   ctx = Context(Vector{Float64})
   A = [i == j ? 1.0 : 0.0 for i in 1:4, j in 1:4]
-  frames(; fail=0) = Blocks(:frame, 6) do f, c
-    f == fail && error("block $f fails")
+  frames(; fail=0) = Separable(:frame, 6) do f, c
+    f == fail && error("subproblem $f fails")
     DataTerm(A=A, b=fill(Float64(f), 4))
   end
-  solveit(blocks, ex) = Tomograph.solve(LinearInverseProblem(xdomain, blocks; penalties=[L2(1e-9)]),
+  solveit(subproblems, ex) = Tomograph.solve(LinearInverseProblem(xdomain, subproblems; penalties=[L2(1e-9)]),
                                         CGNRSpec(; iterations=5); ctx, eltype=Float64, executor=ex)
 end
 
@@ -34,52 +34,52 @@ end
   @test sort(ex.prepared) == [1, 2]
 end
 
-@testitem "Execution: the blocks get the context of their worker" tags = [:execution] setup = [Executors] begin
+@testitem "Execution: the subproblems get the context of their worker" tags = [:execution] setup = [Executors] begin
   seen = Channel{Type}(6)
-  blocks = Blocks(:frame, 6) do f, c
+  subproblems = Separable(:frame, 6) do f, c
     put!(seen, Tomograph.storage(c))
     DataTerm(A=A, b=fill(Float64(f), 4))
   end
   struct OwnStorage <: AbstractExecutor end
-  parallelaxes(::OwnStorage) = (:frame,)
+  paralleldims(::OwnStorage) = (:frame,)
   workers(::OwnStorage, ctx::Context) = [Worker(1, Context(Vector{Float64})), Worker(2, Context(Vector{Float64}))]
-  solveit(blocks, OwnStorage())
+  solveit(subproblems, OwnStorage())
   close(seen)
   @test all(==(Vector{Float64}), collect(seen))
 end
 
 @testitem "Execution: the first error stops the solve and is rethrown" tags = [:execution] setup = [Executors] begin
-  @test_throws "block 3 fails" solveit(frames(fail=3), TwoWorkers(:frame))
-  @test_throws "block 3 fails" solveit(frames(fail=3), Serial())
+  @test_throws "subproblem 3 fails" solveit(frames(fail=3), TwoWorkers(:frame))
+  @test_throws "subproblem 3 fails" solveit(frames(fail=3), Serial())
 end
 
-@testitem "Execution: a parallel axis must be an axis of the blocks" tags = [:execution] setup = [Executors] begin
-  @test_throws "no blocks along z" solveit(frames(), TwoWorkers(:z))
+@testitem "Execution: a problem must separate along parallel dimensions" tags = [:execution] setup = [Executors] begin
+  @test_throws "does not separate along z" solveit(frames(), TwoWorkers(:z))
 end
 
-@testitem "Execution: the spec is checked before any block is built" tags = [:execution] setup = [Executors] begin
-  built = Ref(0)
-  blocks = Blocks(:frame, 6) do f, c
-    built[] += 1
+@testitem "Execution: the spec is checked before any subproblem is built" tags = [:execution] setup = [Executors] begin
+  calls = Ref(0)
+  subproblems = Separable(:frame, 6) do f, c
+    calls[] += 1
     DataTerm(A=A, b=fill(Float64(f), 4))
   end
-  p = LinearInverseProblem(xdomain, blocks; penalties=[L1(1.0)])
+  p = LinearInverseProblem(xdomain, subproblems; penalties=[L1(1.0)])
   @test_throws "use FISTASpec" Tomograph.solve(p, CGNRSpec(); ctx, eltype=Float64)
-  @test built[] == 0
+  @test calls[] == 0
 end
 
 @testitem "Execution: Threaded gives the serial result" tags = [:execution] setup = [Executors] begin
   using Tomograph: Threaded
   using Tomograph.OhMyThreads: DynamicScheduler
   serial = solveit(frames(), Serial())
-  @test parent(solveit(frames(), Threaded(over=:frame))) ≈ parent(serial)
-  @test parent(solveit(frames(), Threaded(over=(:frame,), scheduler=:static))) ≈ parent(serial)
-  @test parent(solveit(frames(), Threaded(over=:frame, scheduler=DynamicScheduler(; ntasks=2)))) ≈ parent(serial)
+  @test parent(solveit(frames(), Threaded(dims=:frame))) ≈ parent(serial)
+  @test parent(solveit(frames(), Threaded(dims=(:frame,), scheduler=:static))) ≈ parent(serial)
+  @test parent(solveit(frames(), Threaded(dims=:frame, scheduler=DynamicScheduler(; ntasks=2)))) ≈ parent(serial)
 end
 
-@testitem "Execution: Threaded rethrows the first error and needs axes" tags = [:execution] setup = [Executors] begin
+@testitem "Execution: Threaded rethrows the first error, needs dimensions" tags = [:execution] setup = [Executors] begin
   using Tomograph: Threaded
-  @test_throws "block 3 fails" solveit(frames(fail=3), Threaded(over=:frame))
-  @test_throws "needs the axes" Threaded(over=())
-  @test_throws "no blocks along z" solveit(frames(), Threaded(over=:z))
+  @test_throws "subproblem 3 fails" solveit(frames(fail=3), Threaded(dims=:frame))
+  @test_throws "needs the dimensions" Threaded(dims=())
+  @test_throws "does not separate along z" solveit(frames(), Threaded(dims=:z))
 end

@@ -1,18 +1,18 @@
 @testsnippet Shaped begin
   using Tomograms, RegularizedLeastSquares, Random
-  using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, JointDomain, OnPart, Transformed, L1, L2, TV, L21,
-                   Nuclear, LLR, PlugAndPlay, Projection, FISTASpec, ADMMSpec, KaczmarzSpec
+  using Tomograph: Context, Separable, DataTerm, LinearInverseProblem, JointDomain, OnPart, Transformed, L1, L2, TV,
+                   L21, Nuclear, LLR, PlugAndPlay, Projection, FISTASpec, ADMMSpec, KaczmarzSpec
   ctx = Context(Vector{Float64})
-  # a block's unknown of 6 x 5 x 4 (x, y, time); an identity operator, so that the solvers only denoise
+  # a subproblem's unknown of 6 x 5 x 4 (x, y, time); an identity operator, so that the solvers only denoise
   nx, ny, nt = 6, 5, 4
   n = nx * ny * nt
   A = [i == j ? 1.0 : 0.0 for i in 1:n, j in 1:n]
   b = rand(n)
   xdom = ImageDomain(GridGeometry((nx, ny)); axes=(x=GridAxis(1), y=GridAxis(2), time=1:nt))
-  function compare(term, reg; spec=FISTASpec(; iterations=10), xdomain=xdom, blocks=DataTerm(A=A, b=b),
+  function compare(term, reg; spec=FISTASpec(; iterations=10), xdomain=xdom, subproblems=DataTerm(A=A, b=b),
                    solver=FISTA(A; reg, iterations=10), data=b)
     Random.seed!(5)
-    x = vec(parent(Tomograph.solve(LinearInverseProblem(xdomain, blocks; penalties=[term]), spec; ctx,
+    x = vec(parent(Tomograph.solve(LinearInverseProblem(xdomain, subproblems; penalties=[term]), spec; ctx,
                                    eltype=Float64)))
     Random.seed!(5)
     isapprox(x, solve!(solver, data); rtol=1e-8)
@@ -34,19 +34,19 @@ end
                                           input_transform=RegularizedLeastSquares.IdentityTransform))
 end
 
-@testitem "Shaped terms: the shape of a block" tags = [:terms] setup = [Shaped] begin
-  # blocks along time: each block's unknown is x, y
+@testitem "Shaped terms: the shape of a subproblem" tags = [:terms] setup = [Shaped] begin
+  # subproblems along time: each subproblem's unknown is x, y
   m = nx * ny
   Ab = A[1:m, 1:m]
-  blocks = Blocks(:time, nt) do t, c
+  subproblems = Separable(:time, nt) do t, c
     DataTerm(A=Ab, b=b[(t-1)*m+1:t*m])
   end
-  img = Tomograph.solve(LinearInverseProblem(xdom, blocks; penalties=[TV(1e-2)]), FISTASpec(; iterations=10);
+  img = Tomograph.solve(LinearInverseProblem(xdom, subproblems; penalties=[TV(1e-2)]), FISTASpec(; iterations=10);
                         ctx, eltype=Float64)
   x = solve!(FISTA(Ab; reg=TVRegularization(1e-2; shape=(nx, ny), dims=[1, 2]), iterations=10), b[2m+1:3m])
   @test vec(parent(img)[:, :, 3]) ≈ x
-  # time is no dimension of a block's unknown any more
-  @test_throws "time is not a dimension" Tomograph.solve(LinearInverseProblem(xdom, blocks;
+  # time is no dimension of a subproblem's unknown any more
+  @test_throws "time is not a dimension" Tomograph.solve(LinearInverseProblem(xdom, subproblems;
                                                          penalties=[TV(1e-2; dims=:time)]), FISTASpec(); ctx)
 end
 
@@ -61,7 +61,7 @@ end
   # gradient operator for the type of the view), also when called directly
   @test_broken compare(OnPart(:image, TV(1e-2; dims=(:x, :y))),
                 MaskedRegularization(TVRegularization(1e-2; shape=(nx, ny, nt), dims=[1, 2]), mask);
-                xdomain=joint, blocks=DataTerm(A=G, b=u),
+                xdomain=joint, subproblems=DataTerm(A=G, b=u),
                 solver=FISTA(G; reg=MaskedRegularization(TVRegularization(1e-2; shape=(nx, ny, nt), dims=[1, 2]), mask),
                              iterations=10), data=u)
   solveit(q; xdomain=xdom, term=DataTerm(A=A, b=b), spec=FISTASpec()) =

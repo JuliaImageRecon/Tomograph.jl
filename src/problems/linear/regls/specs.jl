@@ -9,7 +9,7 @@ const Normalization = RLS.AbstractRegularizationNormalization
 
 const NORMALIZE_DOC = """`normalizeReg` is RegularizedLeastSquares' normalization of the penalty weights
 (`NoNormalization()`, `MeasurementBasedNormalization()`, `SystemMatrixBasedNormalization()`), computed per
-block; `SystemMatrixBasedNormalization()` needs `A`."""
+subproblem; `SystemMatrixBasedNormalization()` needs `A`."""
 
 """
     CGNRSpec(; iterations=10, normalizeReg=NoNormalization(), relTol=nothing)

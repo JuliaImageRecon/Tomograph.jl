@@ -4,7 +4,7 @@
 """
     AbstractInverseProblem
 
-An inverse problem that [`solve`](@ref) solves block by block: for now
+An inverse problem that [`solve`](@ref) solves subproblem by subproblem: for now
 [`LinearInverseProblem`](@ref).
 """
 abstract type AbstractInverseProblem end
@@ -14,9 +14,9 @@ abstract type AbstractInverseProblem end
 
 Checks that the solver of `spec` accepts the penalties and constraints of `problem` (for linear
 problems a [`LinearInverseProblem`](@ref), whose fields `xdomain`, `penalties` and `constraints` a
-backend may read). [`solve`](@ref) calls it once, before any block is built; it throws an
+backend may read). [`solve`](@ref) calls it once, before any subproblem is built; it throws an
 `ArgumentError` if the solver can't take the problem, and its return value is ignored. What depends
-on the data terms (which operators are given) is checked per block in [`init`](@ref). Implemented
+on the data terms (which operators are given) is checked per subproblem in [`init`](@ref). Implemented
 by each backend, for its specs (subtypes of [`AbstractLinearSolverSpec`](@ref) for linear
 problems).
 """
@@ -25,13 +25,13 @@ function check end
 """
     init(blockproblem, spec; ctx)
 
-The solver state for one block: the problem of the block (for linear problems a
-[`BlockProblem`](@ref)) translated into the backend of `spec`, for the [`Context`](@ref) `ctx`.
+The solver state for one subproblem: the problem of the subproblem (for linear problems a
+[`Subproblem`](@ref)) translated into the backend of `spec`, for the [`Context`](@ref) `ctx`.
 
 The backend decides which of `A`, `AHA`, `b` and `AHb` of the data term it uses, and throws an
 `ArgumentError` if what it needs is missing. With a `basis`, the backend solves for the
 coefficients: it maps the penalties and constraints, which are stated on the unknown, through the
-basis (the `ranges` and `shapes` of the block problem describe the unknown, not the
+basis (the `ranges` and `shapes` of the subproblem describe the unknown, not the
 coefficients). It starts from the term's `x0` if one is given. Implemented by each backend, as a
 method of `CommonSolve.init`.
 """
@@ -40,10 +40,10 @@ init
 """
     solve!(state; callbacks=nothing)
 
-Runs the solver of `state` (from [`init`](@ref)) and returns the solution of the block as a flat
+Runs the solver of `state` (from [`init`](@ref)) and returns the solution of the subproblem as a flat
 vector: the unknown, or with a basis its coefficients, which Tomograph multiplies by the basis. It
 may live on a device; Tomograph copies it into the result. `callbacks` are the backend's callbacks
-for this block, from the function given to [`solve`](@ref), or `nothing`. Implemented by each
+for this subproblem, from the function given to [`solve`](@ref), or `nothing`. Implemented by each
 backend, as a method of `CommonSolve.solve!`.
 """
 solve!
@@ -56,9 +56,9 @@ solve!
 The domain of an unknown with several parts solved together, such as particles on an image domain
 and background coefficients on a domain the modality defines: `JointDomain(particles = imgdom,
 background = bgdom)`. Each part is a `Tomograms.AbstractDomain` (named dimensions and a size). The
-order of the keywords is the order of the parts in the columns of `A`: a block's unknown is the
+order of the keywords is the order of the parts in the columns of `A`: a subproblem's unknown is the
 values of the first part, then those of the second, each in its own memory order without the
-independent axes. Solving gives a `NamedTuple` with one result per part.
+separable dimensions. Solving gives a `NamedTuple` with one result per part.
 """
 struct JointDomain{N,D<:Tuple{Vararg{AbstractDomain}}}
   parts::NamedTuple{N,D}
@@ -88,13 +88,13 @@ partsof(d::AbstractDomain) = (unknown=d,)
 
 # the dimensions and sizes of a domain, in memory order
 shape(d) = NamedTuple{Tuple(Tomograms.dims(d))}(Tuple(size(d)))
-# the shape of every part in a block's unknown: without the independent axes
-blockshapes(parts::NamedTuple, independent) =
-  map(d -> (; (n => v for (n, v) in pairs(shape(d)) if !(n in independent))...), parts)
-# the number of values of a block's unknown with these shapes
-blockvalues(shapes) = sum(s -> prod(s; init=1), shapes)
+# the shape of every part in a subproblem's unknown: without the dimensions the problem separates along
+subshapes(parts::NamedTuple, separated) =
+  map(d -> (; (n => v for (n, v) in pairs(shape(d)) if !(n in separated))...), parts)
+# the number of values of a subproblem's unknown with these shapes
+nvalues(shapes) = sum(s -> prod(s; init=1), shapes)
 
-# the range of every part in a block's unknown
+# the range of every part in a subproblem's unknown
 function partranges(shapes::NamedTuple)
   lens = map(s -> prod(s; init=1), Tuple(shapes))
   NamedTuple{keys(shapes)}(map((s, l) -> (s-l+1):s, accumulate(+, lens), lens))
@@ -102,13 +102,14 @@ end
 
 partname(xdomain, name) = xdomain isa JointDomain ? "part $name of the unknown" : "the domain of the unknown"
 
-# an independent axis with n blocks must be in every part, with length n
-function checkaxis(xdomain, a::Symbol, n::Integer)
+# a dimension the problem separates along into n subproblems must be in every part, with length n
+function checkdim(xdomain, dim::Symbol, n::Integer)
   for (name, d) in pairs(partsof(xdomain))
     s = shape(d)
-    haskey(s, a) || throw(ArgumentError("the blocks are split along $a, which $(partname(xdomain, name)) lacks"))
-    N = s[a]
-    n == N || throw(DimensionMismatch("axis $a has $n blocks and length $N in $(partname(xdomain, name))"))
+    haskey(s, dim) ||
+      throw(ArgumentError("the problem separates along $dim, which $(partname(xdomain, name)) lacks"))
+    N = s[dim]
+    n == N || throw(DimensionMismatch("dimension $dim has $n subproblems and length $N in $(partname(xdomain, name))"))
   end
 end
 

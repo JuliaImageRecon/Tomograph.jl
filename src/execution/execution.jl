@@ -1,11 +1,11 @@
-# Execution: where and when the blocks of a problem run. The driver walks the blocks, the executor
-# runs the blocks of the axes it may run in parallel, and the problem solves each leaf.
+# Execution: where and when the subproblems of a problem run. The driver walks the subproblems, the
+# executor runs those of the dimensions it may run in parallel, and the problem solves each data term.
 
 """
     AbstractExecutor
 
-Decides where and when the blocks of a problem run. An executor implements
-[`parallelaxes`](@ref) and either [`foreachjob`](@ref), or [`workers`](@ref) for the default pool
+Decides where and when the subproblems of a problem run. An executor implements
+[`paralleldims`](@ref) and either [`foreachsubproblem`](@ref), or [`workers`](@ref) for the default pool
 of workers (and [`withworker`](@ref) if a worker's task needs preparing).
 """
 abstract type AbstractExecutor end
@@ -14,7 +14,7 @@ abstract type AbstractExecutor end
     Worker(id, ctx)
 
 One worker of an executor: a number, free for the executor to use (for example to pick a device),
-and the [`Context`](@ref) that the blocks it solves are built for.
+and the [`Context`](@ref) that the subproblems it solves are built for.
 """
 struct Worker{C<:Context}
   id::Int
@@ -22,22 +22,22 @@ struct Worker{C<:Context}
 end
 
 """
-    parallelaxes(executor)
+    paralleldims(executor)
 
-The names of the independent axes whose blocks the executor may run in parallel, as a tuple of
-`Symbol`s. They are the names in the unknown (the `z` of `:z => :slice`). Only name an axis if
-everything the block functions of that axis use without building it themselves (a captured
+The names of the dimensions whose subproblems the executor may run in parallel, as a tuple of
+`Symbol`s. They are the names in the unknown (the `z` of `:z => :slice`). Only name a dimension if
+everything the functions of its [`Separable`](@ref) use without building it themselves (a captured
 operator, a buffer) is safe to use from several tasks at once. [`solve`](@ref) throws if the
-problem has no blocks along a named axis.
+problem does not separate along a named dimension.
 """
-parallelaxes(::AbstractExecutor) = ()
+paralleldims(::AbstractExecutor) = ()
 
 """
     workers(executor, ctx)
 
-The workers of the default [`foreachjob`](@ref), each with the context its blocks are built for.
-Called for every parallel axis that is reached, also nested inside a worker of an outer parallel
-axis, with the context of that level (`solve`'s or the outer worker's). Default: one worker with
+The workers of the default [`foreachsubproblem`](@ref), each with the context its subproblems are
+built for. Called for every parallel dimension that is reached, also nested inside a worker of an
+outer parallel dimension, with the context of that level (`solve`'s or the outer worker's). Default: one worker with
 `ctx`.
 """
 workers(::AbstractExecutor, ctx::Context) = [Worker(1, ctx)]
@@ -51,42 +51,42 @@ that task. Default: `f()`.
 withworker(f, ::AbstractExecutor, ::Worker) = f()
 
 """
-    foreachjob(f, executor, jobs, ctx)
+    foreachsubproblem(f, executor, ks, ctx)
 
-Runs the blocks of one parallel axis. `jobs` are the block numbers `1:n` of the axis, `ctx` the
-context of the level (`solve`'s, or the worker's of an outer parallel axis). The executor must call
-`f(job, worker)` exactly once for every job, in any order and on any task, and return only when
-all jobs are done. `f` builds the block, solves it and writes its solution; with a further parallel
-axis inside, `f` calls `foreachjob` again. If a job throws, no new jobs may start and the error
-must propagate.
+Runs the subproblems of one parallel dimension. `ks` are their numbers `1:n`, `ctx` the context of
+the level (`solve`'s, or the worker's of an outer parallel dimension). The executor must call
+`f(k, worker)` exactly once for every `k`, in any order and on any task, and return only when all
+are done. `f` builds the subproblem, solves it and writes its solution; with a further parallel
+dimension inside, `f` calls `foreachsubproblem` again. If a call throws, no new ones may start and
+the error must propagate.
 
-The default runs a pool of [`workers`](@ref): with one worker it runs the jobs in order in the
-calling task; with several, each worker runs in its own task (prepared by [`withworker`](@ref)) and
-takes jobs from a shared channel. After the first error no new jobs start, and the error of the
-first failed task is rethrown.
+The default runs a pool of [`workers`](@ref): with one worker it runs the subproblems in order in
+the calling task; with several, each worker runs in its own task (prepared by [`withworker`](@ref))
+and takes subproblem numbers from a shared channel. After the first error no new subproblems start,
+and the error of the first failed task is rethrown.
 """
-function foreachjob(f, ex::AbstractExecutor, jobs, ctx::Context)
+function foreachsubproblem(f, ex::AbstractExecutor, ks, ctx::Context)
   ws = workers(ex, ctx)
   if length(ws) == 1
     w = only(ws)
     withworker(ex, w) do
-      for job in jobs
-        f(job, w)
+      for k in ks
+        f(k, w)
       end
     end
     return nothing
   end
-  ch = Channel{eltype(jobs)}(length(jobs))
-  foreach(job -> put!(ch, job), jobs)
+  ch = Channel{eltype(ks)}(length(ks))
+  foreach(k -> put!(ch, k), ks)
   close(ch)
   failed = Threads.Atomic{Bool}(false)
   try
     @sync for w in ws
       Threads.@spawn try
         withworker(ex, w) do
-          for job in ch
+          for k in ch
             failed[] && break
-            f(job, w)
+            f(k, w)
           end
         end
       catch
@@ -116,42 +116,42 @@ end
 """
     Serial()
 
-Runs all blocks one after another in the calling task.
+Runs all subproblems one after another in the calling task.
 """
 struct Serial <: AbstractExecutor end
 
 """
-    Threaded(; over, scheduler=:dynamic)
+    Threaded(; dims, scheduler=:dynamic)
 
-Runs the blocks of the axes `over` (a name or a tuple of names) in parallel tasks with
+Runs the subproblems of the dimensions `dims` (a name or a tuple of names) in parallel tasks with
 OhMyThreads.jl, on the threads Julia was started with (`julia --threads=N`). See
-[`parallelaxes`](@ref) for what naming an axis requires. `scheduler` is an OhMyThreads scheduler or
-its name (`:dynamic`, `:static`, `:greedy`, ...), by default OhMyThreads' default. All blocks share the
-context of `solve`. The first error stops the remaining blocks and is rethrown.
+[`paralleldims`](@ref) for what naming a dimension requires. `scheduler` is an OhMyThreads scheduler or
+its name (`:dynamic`, `:static`, `:greedy`, ...), by default OhMyThreads' default. All subproblems share
+the context of `solve`. The first error stops the remaining subproblems and is rethrown.
 """
 struct Threaded{S} <: AbstractExecutor
-  over::Tuple{Vararg{Symbol}}
+  dims::Tuple{Vararg{Symbol}}
   scheduler::S
-  function Threaded(over::Tuple{Vararg{Symbol}}, scheduler::S) where {S}
-    isempty(over) && throw(ArgumentError("Threaded needs the axes to run in parallel: Threaded(over = :z)"))
-    new{S}(over, scheduler)
+  function Threaded(dims::Tuple{Vararg{Symbol}}, scheduler::S) where {S}
+    isempty(dims) && throw(ArgumentError("Threaded needs the dimensions to run in parallel: Threaded(dims = :z)"))
+    new{S}(dims, scheduler)
   end
 end
-Threaded(; over, scheduler=:dynamic) = Threaded(over isa Symbol ? (over,) : Tuple(over), scheduler)
-parallelaxes(ex::Threaded) = ex.over
-function foreachjob(f, ex::Threaded, jobs, ctx::Context)
-  # all tasks share the context; the flag skips the remaining jobs after the first error
+Threaded(; dims, scheduler=:dynamic) = Threaded(dims isa Symbol ? (dims,) : Tuple(dims), scheduler)
+paralleldims(ex::Threaded) = ex.dims
+function foreachsubproblem(f, ex::Threaded, ks, ctx::Context)
+  # all tasks share the context; the flag skips the remaining subproblems after the first error
   w = Worker(1, ctx)
   failed = Threads.Atomic{Bool}(false)
-  run(job) =
+  run(k) =
     failed[] || try
-      f(job, w)
+      f(k, w)
     catch
       failed[] = true
       rethrow()
     end
   try
-    OhMyThreads.tforeach(run, jobs; scheduler=ex.scheduler)
+    OhMyThreads.tforeach(run, ks; scheduler=ex.scheduler)
   catch err
     throwfirst(err)
   end
@@ -173,20 +173,21 @@ allocate(::Type{T}, d::AbstractDomain) where {T} = zeros(T, size(d))
 """
     solve(problem, spec; ctx, eltype=ComplexF64, executor=Serial(), callbacks=nothing)
 
-Solves the problem with the solver of `spec`, block by block. Returns the solution on the domain of
+Solves the problem with the solver of `spec`, subproblem by subproblem. Returns the solution on the domain of
 the unknown (a `Tomogram` for an `ImageDomain`, see [`Tomograph.allocate`](@ref)), or for a
-[`JointDomain`](@ref) a `NamedTuple` with one per part. Before any block is built, the backend
+[`JointDomain`](@ref) a `NamedTuple` with one per part. Before any subproblem is built, the backend
 checks that its solver accepts the problem ([`check`](@ref)).
 
-`ctx` is the [`Context`](@ref) the blocks are built for, for example `Context(Vector{Float32})`;
-block functions receive it, or the context of the worker that runs them. `eltype` is the element type of the result:
+`ctx` is the [`Context`](@ref) the subproblems are built for, for example
+`Context(Vector{Float32})`; the functions of a [`Separable`](@ref) receive it, or the context of the
+worker that runs them. `eltype` is the element type of the result:
 the default `ComplexF64` suits complex data such as MRI's; real problems such as CT pass `Float32` or
-`Float64`. A complex solution can't be written into a real result. The loops follow the nesting of the blocks: an
-outer block is built once for all of its inner blocks. The `executor` runs the blocks of the axes
-it names in parallel ([`parallelaxes`](@ref)); the others run in order.
+`Float64`. A complex solution can't be written into a real result. The loops follow the nesting of the
+subproblems: an outer subproblem is built once for all of its inner ones. The `executor` runs the
+subproblems of the dimensions it names in parallel ([`paralleldims`](@ref)); the others run in order.
 
-`callbacks` is a function that gives the callbacks of the solver backend for one block: Tomograph
-calls `callbacks(i)` with the index of the block, such as `(z = 3,)`, before it solves the block,
+`callbacks` is a function that gives the callbacks of the solver backend for one subproblem:
+Tomograph calls `callbacks(i)` with the index of the subproblem, such as `(z = 3,)`, before it solves it,
 in the task that solves it, and passes the result to the solver (for RegularizedLeastSquares a
 callback or a vector of callbacks `(solver, iteration) -> ...`). With a parallel executor, the
 function may run in several tasks at once.
@@ -195,39 +196,41 @@ function solve(p::AbstractInverseProblem, spec; ctx::Context, eltype::Type=Compl
                executor::AbstractExecutor=Serial(), callbacks=nothing)
   check(p, spec)
   out = map(d -> allocate(eltype, d), partsof(p.xdomain))
-  run!(out, p, spec, p.blocks, NamedTuple(), ctx, executor, callbacks)
+  run!(out, p, spec, p.data, NamedTuple(), ctx, executor, callbacks)
   p.xdomain isa JointDomain ? out : out[1]
 end
 
-function run!(out, p, spec, b::Blocks, i::NamedTuple, ctx::Context, ex::AbstractExecutor, cbs)
-  haskey(i, xname(b)) && throw(ArgumentError("block $i: the blocks are split along $(xname(b)) twice"))
-  checkaxis(p.xdomain, xname(b), blocklength(b))
-  next(k, c) = run!(out, p, spec, block(b.blocks, k, c), merge(i, NamedTuple{(xname(b),)}((k,))), c, ex, cbs)
-  if xname(b) in parallelaxes(ex)
-    foreachjob((k, w) -> next(k, w.ctx), ex, 1:blocklength(b), ctx)
+function run!(out, p, spec, s::Separable, i::NamedTuple, ctx::Context, ex::AbstractExecutor, cbs)
+  d = dimname(s)
+  haskey(i, d) && throw(ArgumentError("subproblem $i: the problem separates along $d twice"))
+  checkdim(p.xdomain, d, nsubproblems(s))
+  next(k, c) = run!(out, p, spec, content(s, k, c), merge(i, NamedTuple{(d,)}((k,))), c, ex, cbs)
+  if d in paralleldims(ex)
+    foreachsubproblem((k, w) -> next(k, w.ctx), ex, 1:nsubproblems(s), ctx)
   else
-    for k in 1:blocklength(b)
+    for k in 1:nsubproblems(s)
       next(k, ctx)
     end
   end
   out
 end
 
-function run!(out, p, spec, leaf, i::NamedTuple, ctx::Context, ex::AbstractExecutor, cbs)
-  for a in parallelaxes(ex)
-    haskey(i, a) ||
-      throw(ArgumentError("the executor runs the blocks along $a in parallel, but the problem has no blocks along $a"))
+function run!(out, p, spec, t, i::NamedTuple, ctx::Context, ex::AbstractExecutor, cbs)
+  for d in paralleldims(ex)
+    haskey(i, d) || throw(ArgumentError("the executor runs the subproblems along $d in parallel, " *
+                                        "but the problem does not separate along $d"))
   end
-  solveleaf!(out, p, spec, leaf, i, ctx, cbs)
+  solvesubproblem!(out, p, spec, t, i, ctx, cbs)
 end
 
-# writes the flat solution of one block into the result of a part: the axes not in i, in domain order
-function writeblock!(img, xdomain, i::NamedTuple, x::AbstractVector)
+# writes the flat solution of one subproblem into the result of a part: the dimensions not in i, in
+# domain order
+function writesubproblem!(img, xdomain, i::NamedTuple, x::AbstractVector)
   names = Tomograms.dims(xdomain)
   idx = map(n -> haskey(i, n) ? i[n] : Colon(), names)
   v = view(parent(img), idx...)
   length(v) == length(x) ||
-    throw(DimensionMismatch("block $i: the solution has $(length(x)) values, the domain $(length(v))"))
+    throw(DimensionMismatch("subproblem $i: the solution has $(length(x)) values, the domain $(length(v))"))
   copyto!(v, reshape(x, size(v)))
   img
 end

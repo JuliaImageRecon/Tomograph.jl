@@ -28,7 +28,7 @@ struct L1{T<:Real} <: AbstractPenalty
 end
 
 # Penalty functions that act along dimensions of the unknown name them; the solver backend receives
-# the shape of the values they act on (a block's unknown, a part of it, or the domain of a
+# the shape of the values they act on (a subproblem's unknown, a part of it, or the domain of a
 # transform) and finds the dimensions in it. `nothing` means all dimensions.
 const DimNames = Union{Nothing,Symbol,Tuple{Vararg{Symbol}}}
 dimnames(d::Symbol) = (d,)
@@ -38,7 +38,7 @@ dimnames(d) = d
     TV(lambda; dims=nothing, iterationsTV=10)
 
 Total variation `lambda * sum |grad x|`: images with few edges. `dims` names the dimensions of the
-unknown to take differences along (a name or a tuple of names, default all dimensions of a block's
+unknown to take differences along (a name or a tuple of names, default all dimensions of a subproblem's
 unknown). `iterationsTV` is the number of iterations of its proximal map; along a single dimension
 an exact direct algorithm is used and `iterationsTV` has no effect. Like the other penalties that
 act along dimensions, it needs the shape of the values it acts on: on a [`JointDomain`](@ref) it is
@@ -57,7 +57,7 @@ TV(lambda::Real; dims::DimNames=nothing, iterationsTV::Integer=10) = TV(lambda, 
 
 Group sparsity `lambda * sum_g ||x_g||_2`: the groups are the values that differ only along `dims`
 (for example the coils, `dims = :coil`), so a group is either kept or removed as a whole. `dims` must
-be the last dimensions of a block's unknown in memory order. Needs a shape; see [`TV`](@ref).
+be the last dimensions of a subproblem's unknown in memory order. Needs a shape; see [`TV`](@ref).
 """
 struct L21{T<:Real,D<:Tuple{Vararg{Symbol}}} <: AbstractPenalty
   lambda::T
@@ -70,7 +70,7 @@ L21(lambda::Real; dims::Union{Symbol,Tuple{Vararg{Symbol}}}) = L21(lambda, dimna
 
 The nuclear norm `lambda * ||X||_*` of the unknown as a matrix `X` whose columns run along `dims`
 (for example `dims = :time`) and whose rows run along the other dimensions: a low-rank image series.
-`dims` must be the last dimensions of a block's unknown in memory order. Needs a shape; see
+`dims` must be the last dimensions of a subproblem's unknown in memory order. Needs a shape; see
 [`TV`](@ref).
 """
 struct Nuclear{T<:Real,D<:Tuple{Vararg{Symbol}}} <: AbstractPenalty
@@ -83,7 +83,7 @@ Nuclear(lambda::Real; dims::Union{Symbol,Tuple{Vararg{Symbol}}}) = Nuclear(lambd
     LLR(lambda; block, randshift=true, fullyOverlapping=false, L=1)
 
 Locally low rank: the nuclear norm of patches. `block` gives the patch size along the first
-dimensions of a block's unknown, by name (`block = (x = 4, y = 4)`); the remaining dimensions, at
+dimensions of a subproblem's unknown, by name (`block = (x = 4, y = 4)`); the remaining dimensions, at
 least one, such as time, form the columns of each patch matrix. `randshift` shifts the patches
 randomly in every iteration, `fullyOverlapping` uses all overlapping patches instead of a tiling,
 and `L` splits the columns into `L` groups that are thresholded separately (RegularizedLeastSquares'
@@ -103,7 +103,7 @@ LLR(lambda::Real; block::NamedTuple, randshift::Bool=true, fullyOverlapping::Boo
     PlugAndPlay(lambda, model; input_transform=nothing, ignoreIm=false)
 
 A learned denoiser `model` used as a proximal map (plug and play), applied to the unknown of a
-block in its shape. `lambda` in [0, 1] is the step from the unknown towards the denoised image.
+subproblem in its shape. `lambda` in [0, 1] is the step from the unknown towards the denoised image.
 `input_transform` scales the input of the model (`nothing`: the backend's default, a min-max
 scaling); `ignoreIm` denoises the real part only. Needs a shape; see [`TV`](@ref).
 """
@@ -120,7 +120,7 @@ PlugAndPlay(lambda::Real, model; input_transform=nothing, ignoreIm::Bool=false) 
     Transformed(W, penalty; domain=nothing)
 
 The penalty of `W x` instead of the unknown `x`, such as `Transformed(W, L1(lambda))` for sparse
-wavelet coefficients. `W` is an operator that maps the unknown of a block (or, under
+wavelet coefficients. `W` is an operator that maps the unknown of a subproblem (or, under
 [`OnPart`](@ref), the values of the part) and that Tomograph does not look into. `domain` is a
 domain (`Tomograms.AbstractDomain`) with the dimensions and sizes of `W x`; penalties that act along
 named dimensions ([`TV`](@ref), [`L21`](@ref), [`Nuclear`](@ref), [`LLR`](@ref),
@@ -164,7 +164,7 @@ struct PositiveProjection <: AbstractConstraint end
     Projection(f)
 
 Constrains the unknown to the set that `f` projects onto: `f(x)` returns the projection of the flat
-unknown of a block `x`. Applied like [`RealProjection`](@ref), but not accepted by CGNR.
+unknown of a subproblem `x`. Applied like [`RealProjection`](@ref), but not accepted by CGNR.
 """
 struct Projection{F} <: AbstractConstraint
   f::F

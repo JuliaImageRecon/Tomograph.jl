@@ -1,10 +1,10 @@
-# Problems solved on a device: the block functions build their operators and data with the storage
+# Problems solved on a device: the functions of a Separable build their operators and data with the storage
 # type of the context, and the result must equal the one computed on the CPU. On the CPU these run
 # on Array; with test/gpu/run.jl also on the GPU (or JLArrays).
 
 @testsnippet Devices begin
   using Tomograms, Random
-  using Tomograph: Context, Blocks, DataTerm, LinearInverseProblem, JointDomain, OnPart, Transformed, L1, L2,
+  using Tomograph: Context, Separable, DataTerm, LinearInverseProblem, JointDomain, OnPart, Transformed, L1, L2,
                    PositiveProjection, CGNRSpec, FISTASpec, ADMMSpec, Serial, Threaded, storage
 
   # the vector types under test: Vector and, with test/gpu/run.jl, the device chosen by
@@ -32,11 +32,11 @@
   # the problem with its operators and data on the device of the context; the transform is built
   # for the device as well
   function deviceproblem(arrayType; penalties=(), constraints=())
-    blocks = Blocks(:z, nz) do z, ctx
+    subproblems = Separable(:z, nz) do z, ctx
       S = storage(ctx)
       DataTerm(A=arrayType(ops[z]), b=convert(S, data[z]))
     end
-    LinearInverseProblem(xdomain, blocks; penalties=map(p -> p(arrayType), penalties), constraints)
+    LinearInverseProblem(xdomain, subproblems; penalties=map(p -> p(arrayType), penalties), constraints)
   end
   function reco(arrayType, spec; executor=Serial(), kwargs...)
     p = deviceproblem(arrayType; kwargs...)
@@ -66,9 +66,9 @@ end
   end
 end
 
-@testitem "device: threaded blocks" tags = [:gpu] setup = [Devices] begin
+@testitem "device: threaded subproblems" tags = [:gpu] setup = [Devices] begin
   for arrayType in arrayTypes
-    @test isapprox(reco(arrayType, CGNRSpec(; iterations=10); executor=Threaded(over=:z)),
+    @test isapprox(reco(arrayType, CGNRSpec(; iterations=10); executor=Threaded(dims=:z)),
                    reco(Array, CGNRSpec(; iterations=10)); rtol=1e-4)
   end
 end
@@ -78,10 +78,10 @@ end
                       b=ImageDomain(GridGeometry((2, 1, nz)); axes=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3))))
   extra = [randn(Float32, m, 2) for z in 1:nz]
   function jointreco(arrayType)
-    blocks = Blocks(:z, nz) do z, ctx
+    subproblems = Separable(:z, nz) do z, ctx
       DataTerm(A=arrayType(hcat(ops[z], extra[z])), b=convert(storage(ctx), data[z]))
     end
-    p = LinearInverseProblem(joint, blocks; penalties=[OnPart(:b, L1(1.0f-2))])
+    p = LinearInverseProblem(joint, subproblems; penalties=[OnPart(:b, L1(1.0f-2))])
     r = Tomograph.solve(p, FISTASpec(; iterations=10, rho=1.0f-3); ctx=Context(arrayType{Float32,1}), eltype=Float32)
     parent(r.a)
   end
