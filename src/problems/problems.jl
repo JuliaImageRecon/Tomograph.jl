@@ -21,10 +21,11 @@ each backend.
 function init end
 
 """
-    solve!(state)
+    solve!(state; callbacks=nothing)
 
 Runs the solver of `state` (from [`init`](@ref)) and returns the flat solution of the block.
-Implemented by each backend.
+`callbacks` are the backend's callbacks for this block, from the factory given to
+[`solve`](@ref), or `nothing`. Implemented by each backend.
 """
 function solve! end
 

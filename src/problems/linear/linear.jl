@@ -1,7 +1,7 @@
 # Linear inverse problems: data terms, the problem, and the solve of one block through a backend
 
 """
-    DataTerm(; A=nothing, AHA=nothing, b=nothing, AHb=nothing, basis=nothing)
+    DataTerm(; A=nothing, AHA=nothing, b=nothing, AHb=nothing, basis=nothing, x0=nothing)
 
 The data term `||A x - b||^2` of one block: the forward operator `A` and/or its normal operator
 `AHA = A^H A`, and the data `b` or its back projection `AHb = A^H b`. The operators are opaque: any
@@ -17,16 +17,20 @@ With `basis = B`, `A` (and `AHA`, `AHb`) work on the coefficients `c` of the blo
 basis `B`: the image is `x = B c`. Penalties stay on the image; Tomograph maps them through `B`, solves
 for `c` and returns `B c`. RegularizedLeastSquares requires an orthogonal `B`, which nothing checks:
 with another basis, penalties and constraints are wrong without a warning.
+
+`x0` is the initial guess of the solver: a flat vector in the solver's variable, the block's unknown
+(or its coefficients with a basis). Without it, solvers start from zero.
 """
-struct DataTerm{A,H,B,G,Q}
+struct DataTerm{A,H,B,G,Q,X}
   A::A
   AHA::H
   b::B
   AHb::G
   basis::Q
+  x0::X
 end
 
-function DataTerm(; A=nothing, AHA=nothing, b=nothing, AHb=nothing, basis=nothing)
+function DataTerm(; A=nothing, AHA=nothing, b=nothing, AHb=nothing, basis=nothing, x0=nothing)
   (A === nothing && AHA === nothing) && throw(ArgumentError("a data term needs A or AHA"))
   (b === nothing && AHb === nothing) && throw(ArgumentError("a data term needs b or AHb"))
   (A === nothing && b !== nothing) && throw(ArgumentError("b without A: give AHb = A^H b instead"))
@@ -35,7 +39,12 @@ function DataTerm(; A=nothing, AHA=nothing, b=nothing, AHb=nothing, basis=nothin
     n == size(basis, 2) ||
       throw(DimensionMismatch("A works on $n coefficients, the basis has $(size(basis, 2))"))
   end
-  DataTerm(A, AHA, b, AHb, basis)
+  if x0 !== nothing
+    n = A !== nothing ? size(A, 2) : size(AHA, 2)
+    length(x0) == n ||
+      throw(DimensionMismatch("x0 has $(length(x0)) values, the solver's variable $n"))
+  end
+  DataTerm(A, AHA, b, AHb, basis, x0)
 end
 
 # the number of image values of a block
@@ -48,6 +57,7 @@ function Base.show(io::IO, t::DataTerm)
   t.b === nothing || push!(parts, "b: $(length(t.b))")
   t.AHb === nothing || push!(parts, "AHb: $(length(t.AHb))")
   t.basis === nothing || push!(parts, "basis: $(join(size(t.basis), "\u00d7"))")
+  t.x0 === nothing || push!(parts, "x0: $(length(t.x0))")
   print(io, "DataTerm(", join(parts, ", "), ")")
 end
 
@@ -143,12 +153,12 @@ end
 unknowns(bp::BlockProblem) = last(last(Tuple(bp.ranges)))
 
 function solveleaf!(out, p::LinearInverseProblem, spec::AbstractLinearSolverSpec, t::DataTerm, i::NamedTuple,
-                    ctx::Context)
+                    ctx::Context, callbacks)
   checkterm(t, p.xdomain, i, "block $i")
   parts = partsof(p.xdomain)
   bp = BlockProblem(t, p.penalties, p.constraints, partranges(blockvalues(parts, keys(i))),
                     blockshapes(parts, keys(i)))
-  x = solve!(init(bp, spec; ctx))
+  x = solve!(init(bp, spec; ctx); callbacks=callbacks === nothing ? nothing : callbacks(i))
   x = t.basis === nothing ? x : t.basis * x
   n = unknowns(bp)
   length(x) == n || throw(DimensionMismatch("block $i: the solution has $(length(x)) values, the unknown $n"))
@@ -157,7 +167,7 @@ function solveleaf!(out, p::LinearInverseProblem, spec::AbstractLinearSolverSpec
   end
   out
 end
-solveleaf!(out, p::LinearInverseProblem, spec, leaf, i::NamedTuple, ctx::Context) =
+solveleaf!(out, p::LinearInverseProblem, spec, leaf, i::NamedTuple, ctx::Context, callbacks) =
   throw(ArgumentError("block $i: a linear problem needs a DataTerm per block, got $(typeof(leaf))"))
 
 include("regls/regls.jl")

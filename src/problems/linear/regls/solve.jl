@@ -255,9 +255,10 @@ end
 
 The solver of RegularizedLeastSquares for one block and the data it runs on.
 """
-struct RegLSState{S,D}
+struct RegLSState{S,D,X}
   solver::S
   data::D
+  x0::X
 end
 
 function init(bp::BlockProblem, spec::RegLSSpec; ctx::Context)
@@ -269,15 +270,15 @@ function init(bp::BlockProblem, spec::RegLSSpec; ctx::Context)
     throw(ArgumentError("$name needs A as a matrix, got $(typeof(t.A))"))
   opts = merge(regoptions(bp, spec, ctx), rlsoptions(spec), blockoptions(t, spec))
   if needsA(spec)
-    RegLSState(rlssolver(spec)(t.A; opts...), t.b)
+    RegLSState(rlssolver(spec)(t.A; opts...), t.b, t.x0)
   elseif t.AHb !== nothing
     # the backend runs on the normal equations
     AHA = something(t.AHA, t.A === nothing ? nothing : t.A' * t.A)
-    RegLSState(rlssolver(spec)(nothing; AHA, opts...), t.AHb)
+    RegLSState(rlssolver(spec)(nothing; AHA, opts...), t.AHb, t.x0)
   elseif t.AHA === nothing
-    RegLSState(rlssolver(spec)(t.A; opts...), t.b)
+    RegLSState(rlssolver(spec)(t.A; opts...), t.b, t.x0)
   else
-    RegLSState(rlssolver(spec)(t.A; AHA=t.AHA, opts...), t.b)
+    RegLSState(rlssolver(spec)(t.A; AHA=t.AHA, opts...), t.b, t.x0)
   end
 end
 
@@ -308,4 +309,7 @@ blockoptions(t, spec) = (;)
 blockoptions(t, ::OSSARTSpec) =
   t.A isa RLS.LinearOperatorCollection.RowBlockOp ? (; blocks=t.A) : (;)
 
-solve!(s::RegLSState) = RegularizedLeastSquares.solve!(s.solver, s.data)
+function solve!(s::RegLSState; callbacks=nothing)
+  opts = (; (s.x0 === nothing ? (;) : (; x0=s.x0))..., (callbacks === nothing ? (;) : (; callbacks))...)
+  RegularizedLeastSquares.solve!(s.solver, s.data; opts...)
+end

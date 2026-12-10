@@ -159,7 +159,7 @@ allocate(::Type{T}, d::ImageDomain) where {T} = similar(Array{T}, d)
 allocate(::Type{T}, d::AbstractDomain) where {T} = zeros(T, size(d))
 
 """
-    solve(problem, spec; ctx, eltype=ComplexF64, executor=Serial())
+    solve(problem, spec; ctx, eltype=ComplexF64, executor=Serial(), callbacks=nothing)
 
 Solves the problem with the solver of `spec`, block by block. Returns the solution on the domain of
 the unknown (a `Tomogram` for an `ImageDomain`, see [`Tomograph.allocate`](@ref)), or for a
@@ -168,19 +168,25 @@ the default `ComplexF64` suits complex data such as MRI's; real problems such as
 `Float64`. The loops follow the nesting of the blocks: an
 outer block is built once for all of its inner blocks. The `executor` runs the blocks of the axes
 it names in parallel ([`parallelaxes`](@ref)); the others run in order.
+
+`callbacks` is a function that gives the callbacks of the solver backend for one block: Tomograph
+calls `callbacks(i)` with the index of the block, such as `(z = 3,)`, before it solves the block,
+in the task that solves it, and passes the result to the solver (for RegularizedLeastSquares a
+callback or a vector of callbacks `(solver, iteration) -> ...`). With a parallel executor, the
+function may run in several tasks at once.
 """
 function solve(p::AbstractInverseProblem, spec; ctx::Context, eltype::Type=ComplexF64,
-               executor::AbstractExecutor=Serial())
+               executor::AbstractExecutor=Serial(), callbacks=nothing)
   check(p, spec)
   out = map(d -> allocate(eltype, d), partsof(p.xdomain))
-  run!(out, p, spec, p.blocks, NamedTuple(), ctx, executor)
+  run!(out, p, spec, p.blocks, NamedTuple(), ctx, executor, callbacks)
   p.xdomain isa JointDomain ? out : out[1]
 end
 
-function run!(out, p, spec, b::Blocks, i::NamedTuple, ctx::Context, ex::AbstractExecutor)
+function run!(out, p, spec, b::Blocks, i::NamedTuple, ctx::Context, ex::AbstractExecutor, cbs)
   haskey(i, xname(b)) && throw(ArgumentError("block $i: the blocks are split along $(xname(b)) twice"))
   checkaxis(p.xdomain, xname(b), blocklength(b))
-  next(k, c) = run!(out, p, spec, block(b.blocks, k, c), merge(i, NamedTuple{(xname(b),)}((k,))), c, ex)
+  next(k, c) = run!(out, p, spec, block(b.blocks, k, c), merge(i, NamedTuple{(xname(b),)}((k,))), c, ex, cbs)
   if xname(b) in parallelaxes(ex)
     foreachjob((k, w) -> next(k, w.ctx), ex, 1:blocklength(b), ctx)
   else
@@ -191,12 +197,12 @@ function run!(out, p, spec, b::Blocks, i::NamedTuple, ctx::Context, ex::Abstract
   out
 end
 
-function run!(out, p, spec, leaf, i::NamedTuple, ctx::Context, ex::AbstractExecutor)
+function run!(out, p, spec, leaf, i::NamedTuple, ctx::Context, ex::AbstractExecutor, cbs)
   for a in parallelaxes(ex)
     haskey(i, a) ||
       throw(ArgumentError("the executor runs the blocks along $a in parallel, but the problem has no blocks along $a"))
   end
-  solveleaf!(out, p, spec, leaf, i, ctx)
+  solveleaf!(out, p, spec, leaf, i, ctx, cbs)
 end
 
 # writes the flat solution of one block into the result of a part: the axes not in i, in domain order

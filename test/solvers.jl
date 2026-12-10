@@ -69,3 +69,27 @@ end
   # DirectSolver without an L2 penalty, with a projection
   @test all(>=(0), parent(solveit(DirectSolverSpec(); constraints=[PositiveProjection()])))
 end
+
+@testitem "Solvers: initial guess and callbacks" tags = [:solvers] setup = [Solvers] begin
+  using Tomograph: Blocks
+  # x0 in the data term reaches the solver
+  x0 = rand(n)
+  @test compare(KaczmarzSpec(; iterations=1), Kaczmarz(A; iterations=1); term=DataTerm(A=A, b=b, x0=x0)) == false
+  Random.seed!(3)
+  x = vec(parent(Tomograph.solve(LinearInverseProblem(xdom, DataTerm(A=A, b=b, x0=x0)), KaczmarzSpec(; iterations=1);
+                                 ctx, eltype=Float64)))
+  @test x ≈ solve!(Kaczmarz(A; iterations=1), b; x0)
+  @test_throws "x0 has 3 values" DataTerm(A=A, b=b, x0=rand(3))
+  # a callback per block, made for its index
+  xdom2 = ImageDomain(GridGeometry((n,)); axes=(x=GridAxis(1), frame=1:3))
+  blocks = Blocks(:frame, 3) do f, c
+    DataTerm(A=A, b=f .* b)
+  end
+  made = Dict{Any,StoreConvergenceCallback}()
+  lk = ReentrantLock()
+  factory(i) = lock(() -> (made[i] = StoreConvergenceCallback()), lk)
+  Tomograph.solve(LinearInverseProblem(xdom2, blocks), CGNRSpec(; iterations=4); ctx, eltype=Float64,
+                  callbacks=factory)
+  @test sort(collect(keys(made)); by=i -> i.frame) == [(frame=1,), (frame=2,), (frame=3,)]
+  @test all(cb -> length(cb.convMeas[:residual]) == 5, values(made))
+end
