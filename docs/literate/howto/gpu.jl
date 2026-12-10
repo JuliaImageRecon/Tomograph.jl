@@ -8,11 +8,6 @@
 # This page shows the code for an NVIDIA GPU with CUDA.jl. The documentation is built without a
 # GPU, so it runs the same code with CPU arrays; only the line that chooses the array type
 # differs.
-#
-# !!! note
-#     The device tests of Tomograph run with `julia test/gpu/run.jl <backend>`. They have passed
-#     with JLArrays (GPU arrays on the CPU) and on an AMD GPU with AMDGPU.jl; CUDA and Metal are
-#     not tested yet.
 
 using Tomograph, Tomograms, CTOperators, LinearOperatorCollection
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
@@ -72,8 +67,4 @@ images_figure(["slice $z" => reco[z=z] for z in 1:nz]; colorrange=(0, 0.4)) #hid
 # device arrays usually raises an error from the GPU package, or falls back to slow element-wise
 # access. Operators of LinearOperatorCollection.jl take the storage type as the keyword `S`, for
 # example `FFTOp(ComplexF32; shape, S=CuVector{ComplexF32})`.
-#
-# The tests of Tomograph run the main solvers, transforms, penalties restricted with
-# [`OnPart`](@ref Tomograph.OnPart) and threaded blocks on GPU arrays (`test/gpu/run.jl`).
-# Different L2 weights per part of a [`JointDomain`](@ref Tomograph.JointDomain), which only
-# Kaczmarz's method takes, are built on the host and not tested on a device.
+
