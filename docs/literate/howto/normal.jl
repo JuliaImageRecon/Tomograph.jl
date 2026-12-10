@@ -45,7 +45,7 @@ images_figure(["from A and b" => full, "from A'A and A'b" => normal]; truth=Tomo
 
 # ## Solvers that need the rows
 #
-# Kaczmarz' method works row by row on `A` and `b`; it cannot run on the normal equations, and the
+# Kaczmarz's method works row by row on `A` and `b`; it cannot run on the normal equations, and the
 # problem says so when it is solved:
 
 try

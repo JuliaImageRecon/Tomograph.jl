@@ -14,7 +14,7 @@ include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
 # ## The scan with offsets
 #
 # 60 views of a 32 × 32 slice; every view has its own offset. The projector is used as a matrix
-# here, because Kaczmarz' method below works on its rows.
+# here, because Kaczmarz's method below works on its rows.
 
 n, nu, nviews = 32, 48, 60
 grid = GridGeometry((n, n); center=(0, 0))
@@ -46,7 +46,7 @@ A = hcat(M, E)
 xdomain = JointDomain(image=ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2))), offset=ViewDomain(nviews))
 
 # The offsets get a stronger penalty than the image: [`OnPart`](@ref Tomograph.OnPart) restricts a
-# penalty to one part. Different weights per part need Kaczmarz' method.
+# penalty to one part. Different weights per part need Kaczmarz's method.
 
 problem = LinearInverseProblem(xdomain, DataTerm(A=A, b=b);
                                penalties=[OnPart(:image, Penalty(L2(1e-2))), OnPart(:offset, Penalty(L2(1.0)))])

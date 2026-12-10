@@ -21,7 +21,8 @@ CGNRSpec(; iterations::Integer=10, normalizeReg::Normalization=NoNormalization()
 
 Kaczmarz's method (RegularizedLeastSquares' `Kaczmarz`). Needs `A` and `b`. Allows `L2` penalties,
 also with different weights per part (all positive; then without or with system matrix based
-normalization), and projections. `normalizeReg` as for [`CGNRSpec`](@ref).
+normalization), projections, and one other penalty such as `L1`, applied by its proximal map after
+each sweep over the rows. `normalizeReg` as for [`CGNRSpec`](@ref).
 """
 struct KaczmarzSpec{N<:Normalization} <: RegLSSpec
   iterations::Int
@@ -58,16 +59,41 @@ foldsL2(::Union{CGNRSpec,KaczmarzSpec}) = true
 perentryL2(::RegLSSpec) = false
 perentryL2(::KaczmarzSpec) = true
 
+# The role of a penalty or constraint in a solver of RegularizedLeastSquares, as its constructors
+# sort the terms: a plain L2 penalty folded into the iteration (:fold), a projection, another term
+# whose innermost term is L2 (:l2, which the L2-folding solvers would take for their L2 term), or
+# any other term applied by its proximal map (:prox)
+role(q::OnPart) = role(q.term)
+role(q::Penalty) = isl2(q) ? :fold : q.term isa L2 ? :l2 : :prox
+role(::AbstractConstraint) = :projection
+function role(r::RegularizedLeastSquares.AbstractRegularization)
+  T = RegularizedLeastSquares.sinktype(r)
+  T <: RegularizedLeastSquares.AbstractProjectionRegularization ? :projection :
+    T <: RegularizedLeastSquares.L2Regularization ? :l2 : :prox
+end
+
+# The rules of the constructors, checked before any block is built: how many terms of a role the
+# solver takes besides the folded L2 penalties and the projections
+maxprox(::RegLSSpec) = 1
+maxprox(::CGNRSpec) = 0
 function check(p::LinearInverseProblem, spec::RegLSSpec)
   name = nameof(typeof(spec))
+  for q in p.constraints
+    role(q) == :projection ||
+      throw(ArgumentError("$(typeof(q)) is not a projection; it belongs to the penalties"))
+  end
+  roles = map(role, p.penalties)
   if foldsL2(spec)
-    for q in p.penalties
-      isl2(q) || isbackendterm(q) || (q isa OnPart && isbackendterm(q.term)) ||
-        throw(ArgumentError("$name allows plain L2 penalties only; for other penalties, such as L1 or a penalty " *
-                            "with a transform, use FISTASpec"))
-    end
+    :l2 in roles && throw(ArgumentError("$name takes L2 penalties only as Penalty(L2(lambda)) without a transform; " *
+                                        "for an L2 penalty of a transform use FISTASpec"))
+    nprox = count(==(:prox), roles)
   else
-    length(p.penalties) <= 1 || throw(ArgumentError("$name allows one penalty, got $(length(p.penalties))"))
+    nprox = count(in((:fold, :l2, :prox)), roles)
+  end
+  if nprox > maxprox(spec)
+    what = foldsL2(spec) ? "penalties besides plain L2 penalties" : "penalties"
+    throw(ArgumentError("$name allows $(maxprox(spec)) $what, got $nprox" *
+                        (spec isa CGNRSpec ? "; for L1 or a penalty with a transform use FISTASpec" : "")))
   end
   nothing
 end

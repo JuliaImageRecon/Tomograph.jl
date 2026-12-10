@@ -31,3 +31,35 @@
                                                                   penalties=[Penalty(L1(1e-2)), Penalty(L2(1e-2))]),
                                              FISTASpec(); ctx, eltype=Float64)
 end
+
+@testitem "Kaczmarz with L2 and one other penalty" tags = [:penalties] begin
+  using Tomograms, RegularizedLeastSquares
+  using Tomograph: Context, DataTerm, LinearInverseProblem, Penalty, L1, L2, PositiveProjection, CGNRSpec,
+                   KaczmarzSpec, FISTASpec
+  n = 16
+  A, b = rand(30, n), rand(30)
+  xdom = ImageDomain(GridGeometry((n,)))
+  ctx = Context(Vector{Float64})
+  solveit(spec; kwargs...) = Tomograph.solve(LinearInverseProblem(xdom, DataTerm(A=A, b=b); kwargs...), spec; ctx,
+                                             eltype=Float64)
+  # the same terms as RegularizedLeastSquares' Kaczmarz directly
+  img = solveit(KaczmarzSpec(; iterations=20); penalties=[Penalty(L2(1e-2)), Penalty(L1(1e-3))],
+                constraints=[PositiveProjection()])
+  x = solve!(Kaczmarz(A; reg=[L2Regularization(1e-2), L1Regularization(1e-3), PositiveRegularization()],
+                      iterations=20), b)
+  @test vec(parent(img)) ≈ x
+  # also without an L2 penalty, and with the other penalty as a term of the backend
+  img = solveit(KaczmarzSpec(; iterations=20); penalties=[L1Regularization(1e-3)])
+  @test vec(parent(img)) ≈ solve!(Kaczmarz(A; reg=[L1Regularization(1e-3)], iterations=20), b)
+  # what the constructors refuse or would misread, refused before any block
+  W = rand(n, n)
+  @test_throws "allows 1 penalties besides plain L2" solveit(KaczmarzSpec();
+                                                               penalties=[Penalty(L1(1.0)), Penalty(L1(2.0))])
+  @test_throws "without a transform" solveit(KaczmarzSpec(); penalties=[Penalty(L2(1.0); transform=W)])
+  @test_throws "without a transform" solveit(CGNRSpec(); penalties=[L2Regularization(1.0)])
+  @test_throws "use FISTASpec" solveit(CGNRSpec(); penalties=[Penalty(L1(1.0))])
+  @test_throws "allows 1 penalties" solveit(FISTASpec(); penalties=[Penalty(L2(1.0)), Penalty(L1(1.0))])
+  @test_throws "not a projection" solveit(FISTASpec(); constraints=[L1Regularization(1.0)])
+  # a backend projection among the penalties counts as a projection
+  @test solveit(FISTASpec(; iterations=5); penalties=[Penalty(L1(1e-3)), PositiveRegularization()]) isa Tomogram
+end
