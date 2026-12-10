@@ -43,11 +43,12 @@ toblocks(part, n::Integer) = SharedBlocks(part, checklength(n))
     Blocks(name, part, n)
     Blocks(name, parts::AbstractVector)
 
-A problem split along the independent axis `name` into `n` blocks. The function gives the part of
-block `k`: a [`DataTerm`](@ref), or `Blocks` along the next axis. What the function computes
-before an inner `Blocks` is shared by all blocks of that inner axis. A part that is the same for
-every index is given directly, a vector lists one per index. The axis may have another name in the
-data (`:z => :slice`); Tomograph only shows it when printing the blocks.
+A problem split along the independent axis `name` into `n` blocks. The function gives the content
+of block `k`, built for the context `ctx`: a [`DataTerm`](@ref), or `Blocks` along the next axis.
+What the function computes before an inner `Blocks` is shared by all blocks of that inner axis. A
+content that is the same for every block is given directly; a vector gives one per block. The
+second name of `xname => bname` is a label for the axis in the data (`:z => :slice`), only shown
+when printing.
 """
 struct Blocks{X,B,Bl<:AbstractBlocks}
   blocks::Bl
@@ -79,8 +80,8 @@ firstpart(b::IndexedBlocks) = first(b.parts)
     independentaxes(blocks, ctx)
 
 The independent axes of a split problem as a `NamedTuple` from the name in the unknown to the
-number of blocks, from the outside in. Built blocks are built once for the first index; for
-inspection, the solve does not use it.
+number of blocks, from the outside in. Built blocks are built once for the first index. Meant for
+inspecting a problem; [`solve`](@ref) does not call it.
 """
 independentaxes(leaf, ctx::Context) = NamedTuple()
 independentaxes(b::Blocks, ctx::Context) =

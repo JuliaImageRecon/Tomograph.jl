@@ -1,16 +1,16 @@
 """
     Tomograph
 
-Linear inverse problems on named domains, independent of the imaging modality. A problem states
-what is solved: the operator, the measured data with its domain, the domain of the unknown,
-penalties and constraints. Solver specs state how, and Tomograph translates a problem into the
-details of a solver backend. Independent blocks run serially or in parallel, and the result is a
-`Tomogram` for an image domain. Modalities keep loading data, pre- and post-processing and
-building their problems.
+Linear inverse problems of tomographic reconstruction, independent of the imaging modality. A
+problem gives the domain of the unknown, the operator and data of each block, and the penalties and
+constraints. A solver spec chooses a solver of a backend (RegularizedLeastSquares), an executor
+chooses where the blocks run, and the result is a `Tomogram` for an image domain. Loading data,
+pre- and post-processing and building the problems stay in the modality packages.
 
-The code has three layers: problems (`problems/`, what is solved), backends
-(`problems/linear/regls/`, how one block is solved) and executors (`execution/`, where and when
-the blocks run).
+Code layout: `context.jl` (what blocks are built for), `blocks/` (splitting a problem along
+independent axes, and the macros), `problems/` (domains, penalties and constraints, linear problems
+and the backend interface), `problems/linear/regls/` (the RegularizedLeastSquares backend) and
+`execution/` (executors and `solve`).
 """
 module Tomograph
 
@@ -23,5 +23,14 @@ include("blocks/blocks.jl")
 include("blocks/macros.jl")
 include("problems/problems.jl")
 include("execution/execution.jl")
+
+# the documented interface; nothing is exported
+public Context, storage, Blocks, independentaxes, @blocks, @problem, @independent, @storage, @context
+public AbstractInverseProblem, JointDomain, LinearInverseProblem, DataTerm, OnPart, Penalty, L2, L1, TV, L21,
+       Nuclear, LLR, PlugAndPlay, RealProjection, PositiveProjection, Projection
+public AbstractLinearSolverSpec, BlockProblem, check, init, solve!, isbackendterm, allocate
+public RegLSSpec, RegLSState, CGNRSpec, KaczmarzSpec, FISTASpec, OptISTASpec, POGMSpec, ADMMSpec, SplitBregmanSpec,
+       DirectSolverSpec, PseudoInverseSpec, OSSARTSpec
+public solve, AbstractExecutor, Worker, Serial, Threaded, parallelaxes, foreachjob, workers, withworker
 
 end

@@ -2,7 +2,7 @@
 
 ```@docs
 Tomograph.Blocks
-Tomograph.DataTerm
+Tomograph.independentaxes
 Tomograph.@blocks
 Tomograph.@problem
 Tomograph.@independent

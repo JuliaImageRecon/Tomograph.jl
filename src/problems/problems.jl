@@ -1,13 +1,24 @@
 # Problems: what is solved. The generic parts (the domain of the unknown, its checks) and the
 # interface of backends; the problems themselves are in linear/ (and later nonlinear/).
 
+"""
+    AbstractInverseProblem
+
+An inverse problem that [`solve`](@ref) solves block by block: for now
+[`LinearInverseProblem`](@ref).
+"""
 abstract type AbstractInverseProblem end
 
 """
     check(problem, spec)
 
-Checks before any block is built that the solver of `spec` accepts the problem: its penalties and
-constraints. Implemented by each backend.
+Checks that the solver of `spec` accepts the penalties and constraints of `problem` (for linear
+problems a [`LinearInverseProblem`](@ref), whose fields `xdomain`, `penalties` and `constraints` a
+backend may read). [`solve`](@ref) calls it once, before any block is built; it throws an
+`ArgumentError` if the solver can't take the problem, and its return value is ignored. What depends
+on the data terms (which operators are given) is checked per block in [`init`](@ref). Implemented
+by each backend, for its specs (subtypes of [`AbstractLinearSolverSpec`](@ref) for linear
+problems).
 """
 function check end
 
@@ -15,17 +26,24 @@ function check end
     init(blockproblem, spec; ctx)
 
 The solver state for one block: the problem of the block (for linear problems a
-[`BlockProblem`](@ref)) translated into the backend of `spec`, built for `ctx`. Implemented by
-each backend.
+[`BlockProblem`](@ref)) translated into the backend of `spec`, for the [`Context`](@ref) `ctx`.
+
+The backend decides which of `A`, `AHA`, `b` and `AHb` of the data term it uses, and throws an
+`ArgumentError` if what it needs is missing. With a `basis`, the backend solves for the
+coefficients: it maps the penalties and constraints, which are stated on the unknown, through the
+basis (the `ranges` and `shapes` of the block problem describe the unknown, not the
+coefficients). It starts from the term's `x0` if one is given. Implemented by each backend.
 """
 function init end
 
 """
     solve!(state; callbacks=nothing)
 
-Runs the solver of `state` (from [`init`](@ref)) and returns the flat solution of the block.
-`callbacks` are the backend's callbacks for this block, from the factory given to
-[`solve`](@ref), or `nothing`. Implemented by each backend.
+Runs the solver of `state` (from [`init`](@ref)) and returns the solution of the block as a flat
+vector: the unknown, or with a basis its coefficients, which Tomograph multiplies by the basis. It
+may live on a device; Tomograph copies it into the result. `callbacks` are the backend's callbacks
+for this block, from the function given to [`solve`](@ref), or `nothing`. Implemented by each
+backend.
 """
 function solve! end
 

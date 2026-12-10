@@ -17,7 +17,7 @@ makedocs(;
   sitename="Tomograph.jl",
   pagesonly=true,
   warnonly=get(ENV, "DOCS_DRAFT", "") == "1" ? [:cross_references, :missing_docs] : Symbol[],  # DRAFT
-  checkdocs=:exports,
+  checkdocs=:public,
   authors="Niklas Hackelberg and contributors",
   repo=Remotes.GitHub("JuliaImageRecon", "Tomograph.jl"),
   format=Documenter.HTML(;

@@ -2,7 +2,9 @@
 
 ```@docs
 Tomograph
+Tomograph.AbstractInverseProblem
 Tomograph.LinearInverseProblem
+Tomograph.DataTerm
 Tomograph.JointDomain
 Tomograph.Penalty
 Tomograph.L2

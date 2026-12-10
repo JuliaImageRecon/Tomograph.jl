@@ -63,3 +63,17 @@ end
   # a backend projection among the penalties counts as a projection
   @test solveit(FISTASpec(; iterations=5); penalties=[Penalty(L1(1e-3)), PositiveRegularization()]) isa Tomogram
 end
+
+@testitem "CGNR takes only the real and the positive projection" tags = [:penalties] begin
+  using Tomograms, RegularizedLeastSquares
+  using Tomograph: Context, DataTerm, LinearInverseProblem, Projection, PositiveProjection, CGNRSpec, FISTASpec
+  A, b = rand(20, 8), rand(20)
+  xdom = ImageDomain(GridGeometry((8,)))
+  ctx = Context(Vector{Float64})
+  clamp01(x) = clamp.(x, 0, 1)
+  p = LinearInverseProblem(xdom, DataTerm(A=A, b=b); constraints=[Projection(clamp01)])
+  @test_throws "takes only RealProjection and PositiveProjection" Tomograph.solve(p, CGNRSpec(); ctx, eltype=Float64)
+  @test Tomograph.solve(p, FISTASpec(; iterations=3); ctx, eltype=Float64) isa Tomogram
+  q = LinearInverseProblem(xdom, DataTerm(A=A, b=b); constraints=[PositiveRegularization()])
+  @test Tomograph.solve(q, CGNRSpec(); ctx, eltype=Float64) isa Tomogram
+end

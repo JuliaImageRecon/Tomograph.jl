@@ -9,14 +9,14 @@ const Normalization = RegularizedLeastSquares.AbstractRegularizationNormalizatio
 
 const NORMALIZE_DOC = """`normalizeReg` is RegularizedLeastSquares' normalization of the penalty weights
 (`NoNormalization()`, `MeasurementBasedNormalization()`, `SystemMatrixBasedNormalization()`), computed per
-block."""
+block; `SystemMatrixBasedNormalization()` needs `A`."""
 
 """
     CGNRSpec(; iterations=10, normalizeReg=NoNormalization(), relTol=nothing)
 
 Conjugate gradients on the normal equations (RegularizedLeastSquares' `CGNR`). Needs `AHA` or `A`,
-and `b` or `AHb`. Allows `L2` penalties with one weight for the whole unknown, and projections,
-which CGNR applies once, after its last iteration. $NORMALIZE_DOC `relTol` stops the iteration
+and `b` or `AHb`. Allows `L2` penalties with one weight for the whole unknown, and
+`RealProjection` and `PositiveProjection`, which CGNR applies once, after its last iteration. $NORMALIZE_DOC `relTol` stops the iteration
 early (default: the machine precision of the operator).
 """
 Base.@kwdef struct CGNRSpec <: RegLSSpec
@@ -29,10 +29,11 @@ end
     KaczmarzSpec(; iterations=10, normalizeReg=NoNormalization(), randomized=false, subMatrixFraction=0.15,
                  shuffleRows=false, seed=1234, greedy_randomized=false, theta=nothing)
 
-Kaczmarz's method (RegularizedLeastSquares' `Kaczmarz`). Needs `A` and `b`. Allows `L2` penalties,
-also with different weights per part (all positive; then without or with system matrix based
-normalization), projections, and one other penalty such as `L1`, applied by its proximal map after
-each sweep over the rows. $NORMALIZE_DOC The other options choose the order of the rows
+Kaczmarz's method (RegularizedLeastSquares' `Kaczmarz`). Needs `A` with row access (a matrix) and
+`b`. Allows `L2` penalties, projections, and one other penalty such as `L1`, applied by its
+proximal map after each sweep over the rows. Different L2 weights per part are allowed if all are
+positive, `normalizeReg` is `NoNormalization()` or `SystemMatrixBasedNormalization()`, and there is
+no basis. $NORMALIZE_DOC The other options choose the order of the rows
 (randomized, shuffled, greedy) as in RegularizedLeastSquares.
 """
 Base.@kwdef struct KaczmarzSpec <: RegLSSpec
@@ -105,8 +106,9 @@ end
 
 The alternating direction method of multipliers (RegularizedLeastSquares' `ADMM`). Needs `AHA` or
 `A`, and `b` or `AHb`. Allows any number of penalties and projections. A penalty of a transform is
-split off with its transform, so it is exact for any linear transform, also for a basis that is not
-orthogonal. $NORMALIZE_DOC `precon` preconditions the inner conjugate gradients (default: none).
+split off with its transform, so it is exact for any linear transform, and with a basis that is not
+orthogonal. Projections, and penalties restricted with `OnPart`, still go through the basis as in
+the other solvers. $NORMALIZE_DOC `precon` preconditions the inner conjugate gradients (default: none).
 """
 Base.@kwdef struct ADMMSpec <: RegLSSpec
   iterations::Int = 10
@@ -147,7 +149,12 @@ end
 
 Solves the regularized normal equations with an LU factorization (RegularizedLeastSquares'
 `DirectSolver`). Needs `A` as a matrix and `b`. Allows `L2` penalties with one weight for the
-whole unknown, projections and one other term, applied after the solve. $NORMALIZE_DOC
+whole unknown, projections and one other term, applied after the solve.
+
+!!! warning
+    RegularizedLeastSquares' `DirectSolver` currently adds the L2 weight to every entry of `A'A`
+    instead of its diagonal, so a nonzero L2 penalty gives a wrong solution. Use
+    [`PseudoInverseSpec`](@ref) for L2 penalties until this is fixed. $NORMALIZE_DOC
 """
 Base.@kwdef struct DirectSolverSpec <: RegLSSpec
   normalizeReg::Normalization = NoNormalization()
@@ -225,6 +232,12 @@ end
 
 # The rules of the constructors, checked before any block is built: how many terms of a role the
 # solver takes besides the folded L2 penalties and the projections
+# CGNR applies only the real and the positive projection
+takesprojection(::RegLSSpec, q) = true
+takesprojection(spec::CGNRSpec, q::OnPart) = takesprojection(spec, q.term)
+takesprojection(::CGNRSpec, q) =
+  q isa Union{RealProjection,PositiveProjection} || q isa RLS.AbstractRegularization &&
+    RLS.sinktype(q) <: Union{RLS.RealRegularization,RLS.PositiveRegularization}
 maxprox(::RegLSSpec) = 1
 maxprox(::CGNRSpec) = 0
 maxprox(::Union{ADMMSpec,SplitBregmanSpec}) = typemax(Int)
@@ -233,6 +246,10 @@ function check(p::LinearInverseProblem, spec::RegLSSpec)
   for q in p.constraints
     role(q) == :projection ||
       throw(ArgumentError("$(typeof(q)) is not a projection; it belongs to the penalties"))
+  end
+  for q in (p.constraints..., p.penalties...)
+    role(q) == :projection && !takesprojection(spec, q) &&
+      throw(ArgumentError("$name takes only RealProjection and PositiveProjection, got $(typeof(q))"))
   end
   roles = map(role, p.penalties)
   if foldsL2(spec)

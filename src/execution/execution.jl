@@ -4,15 +4,17 @@
 """
     AbstractExecutor
 
-Runs the blocks of a problem. An executor implements [`parallelaxes`](@ref) and either
-[`foreachjob`](@ref) or, for a pool of workers, [`workers`](@ref) and [`withworker`](@ref).
+Decides where and when the blocks of a problem run. An executor implements
+[`parallelaxes`](@ref) and either [`foreachjob`](@ref), or [`workers`](@ref) for the default pool
+of workers (and [`withworker`](@ref) if a worker's task needs preparing).
 """
 abstract type AbstractExecutor end
 
 """
     Worker(id, ctx)
 
-One worker of an executor: its number and the context its blocks are built for.
+One worker of an executor: a number, free for the executor to use (for example to pick a device),
+and the [`Context`](@ref) that the blocks it solves are built for.
 """
 struct Worker{C<:Context}
   id::Int
@@ -22,31 +24,46 @@ end
 """
     parallelaxes(executor)
 
-The names of the independent axes whose blocks the executor may run in parallel. Naming an axis
-vouches that everything built outside the block functions of that axis may be shared by tasks.
+The names of the independent axes whose blocks the executor may run in parallel, as a tuple of
+`Symbol`s. They are the names in the unknown (the `z` of `:z => :slice`). Only name an axis if
+everything the block functions of that axis use without building it themselves (a captured
+operator, a buffer) is safe to use from several tasks at once. [`solve`](@ref) throws if the
+problem has no blocks along a named axis.
 """
 parallelaxes(::AbstractExecutor) = ()
 
 """
     workers(executor, ctx)
 
-The workers of a pool-based executor, each with its own context. Default: one worker with `ctx`.
+The workers of the default [`foreachjob`](@ref), each with the context its blocks are built for.
+Called for every parallel axis that is reached, also nested inside a worker of an outer parallel
+axis, with the context of that level (`solve`'s or the outer worker's). Default: one worker with
+`ctx`.
 """
 workers(::AbstractExecutor, ctx::Context) = [Worker(1, ctx)]
 
 """
     withworker(f, executor, worker)
 
-Prepares the task of `worker` (for example selects its device) and calls `f()`. Default: `f()`.
+Prepares the task of `worker`, for example selects its device, and calls `f()` exactly once in
+that task. Default: `f()`.
 """
 withworker(f, ::AbstractExecutor, ::Worker) = f()
 
 """
     foreachjob(f, executor, jobs, ctx)
 
-Calls `f(job, worker)` once for every job. The default runs a pool of [`workers`](@ref): one
-worker runs the jobs in order in the calling task; several workers run in their own tasks and take
-jobs from a shared channel. The first error stops the remaining jobs and is rethrown.
+Runs the blocks of one parallel axis. `jobs` are the block numbers `1:n` of the axis, `ctx` the
+context of the level (`solve`'s, or the worker's of an outer parallel axis). The executor must call
+`f(job, worker)` exactly once for every job, in any order and on any task, and return only when
+all jobs are done. `f` builds the block, solves it and writes its solution; with a further parallel
+axis inside, `f` calls `foreachjob` again. If a job throws, no new jobs may start and the error
+must propagate.
+
+The default runs a pool of [`workers`](@ref): with one worker it runs the jobs in order in the
+calling task; with several, each worker runs in its own task (prepared by [`withworker`](@ref)) and
+takes jobs from a shared channel. After the first error no new jobs start, and the error of the
+first failed task is rethrown.
 """
 function foreachjob(f, ex::AbstractExecutor, jobs, ctx::Context)
   ws = workers(ex, ctx)
@@ -107,9 +124,8 @@ struct Serial <: AbstractExecutor end
     Threaded(; over, scheduler=nothing)
 
 Runs the blocks of the axes `over` (a name or a tuple of names) in parallel tasks with
-OhMyThreads.jl. Naming an axis vouches that everything
-built outside its block functions, such as an operator captured by the block function, may be used
-by several tasks at once. `scheduler` is an OhMyThreads scheduler or its name (`:dynamic`,
+OhMyThreads.jl, on the threads Julia was started with (`julia --threads=N`). See
+[`parallelaxes`](@ref) for what naming an axis requires. `scheduler` is an OhMyThreads scheduler or its name (`:dynamic`,
 `:static`, ...); `nothing` uses OhMyThreads' default. All blocks share the context of `solve`. The
 first error stops the remaining blocks and is rethrown.
 """
@@ -163,9 +179,13 @@ allocate(::Type{T}, d::AbstractDomain) where {T} = zeros(T, size(d))
 
 Solves the problem with the solver of `spec`, block by block. Returns the solution on the domain of
 the unknown (a `Tomogram` for an `ImageDomain`, see [`Tomograph.allocate`](@ref)), or for a
-[`JointDomain`](@ref) a `NamedTuple` with one per part. `eltype` is the element type of the result:
+[`JointDomain`](@ref) a `NamedTuple` with one per part. Before any block is built, the backend
+checks that its solver accepts the problem ([`check`](@ref)).
+
+`ctx` is the [`Context`](@ref) the blocks are built for, for example `Context(Vector{Float32})`;
+block functions receive it, or the context of the worker that runs them. `eltype` is the element type of the result:
 the default `ComplexF64` suits complex data such as MRI's; real problems such as CT pass `Float32` or
-`Float64`. The loops follow the nesting of the blocks: an
+`Float64`. A complex solution can't be written into a real result. The loops follow the nesting of the blocks: an
 outer block is built once for all of its inner blocks. The `executor` runs the blocks of the axes
 it names in parallel ([`parallelaxes`](@ref)); the others run in order.
 

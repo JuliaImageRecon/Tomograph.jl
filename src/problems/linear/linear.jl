@@ -4,19 +4,23 @@
     DataTerm(; A=nothing, AHA=nothing, b=nothing, AHb=nothing, basis=nothing, x0=nothing)
 
 The data term `||A x - b||^2` of one block: the forward operator `A` and/or its normal operator
-`AHA = A^H A`, and the data `b` or its back projection `AHb = A^H b`. The operators are opaque: any
+`AHA = A^H A`, and the data `b` or its back projection `AHb = A^H b`. `A` and `AHA` can be of any
 type the backend accepts. The unknown of the block is a flat vector in the memory order of the
 problem's domain without the independent axes; `b` is in the row order of `A`.
 
 What must be given depends on the solver: a solver that needs `A` (Kaczmarz) needs `A` and `b`; a
-solver on the normal equations (CGNR, FISTA) accepts `AHA` and `AHb` alone. Without `AHA`, the
+solver on the normal equations (CGNR, FISTA, ADMM) accepts `AHA` and `AHb` alone. Without `A`,
+an initial guess and `SystemMatrixBasedNormalization` are not available, and
+`MeasurementBasedNormalization` is computed from `AHb`. Without `AHA`, the
 backend forms `A' * A`, once per block; give `AHA` when a cheaper normal operator exists or the
 blocks share one.
 
 With `basis = B`, `A` (and `AHA`, `AHb`) work on the coefficients `c` of the block's image in the
 basis `B`: the image is `x = B c`. Penalties stay on the image; Tomograph maps them through `B`, solves
-for `c` and returns `B c`. RegularizedLeastSquares requires an orthogonal `B`, which nothing checks:
-with another basis, penalties and constraints are wrong without a warning.
+for `c` and returns `B c`. Most solvers apply a penalty on `B c` exactly only if `B` is orthogonal,
+which nothing checks: with another basis, penalties and constraints are wrong without a warning.
+[`ADMMSpec`](@ref) and [`SplitBregmanSpec`](@ref) apply penalties exactly for any `B` (their
+projections still need an orthogonal one).
 
 `x0` is the initial guess of the solver: a flat vector in the solver's variable, the block's unknown
 (or its coefficients with a basis). Without it, solvers start from zero.
@@ -74,13 +78,15 @@ are the same for all blocks.
 a block has the axes that are not independent, in the memory order of the domain; a modality whose
 operators expect another order gives the domain in that order and permutes the result.
 
-Penalties are [`Penalty`](@ref) terms, constraints [`RealProjection`](@ref) or
-[`PositiveProjection`](@ref); both lists also take terms of the backend (a RegularizedLeastSquares
-regularization), which are passed through. [`OnPart`](@ref) restricts any of them to parts.
+Penalties are [`Penalty`](@ref)s; constraints are [`RealProjection`](@ref),
+[`PositiveProjection`](@ref) or [`Projection`](@ref). Both lists also take regularization terms
+of the backend (RegularizedLeastSquares), which are passed on as they are. [`OnPart`](@ref)
+restricts a penalty or constraint to parts of a joint domain.
 
-Building the problem calls no block function. It checks what is known without one: the axes down
-to and including the first built blocks on each path, and the data terms of shared and indexed
-blocks. The rest is checked block by block in [`solve`](@ref).
+Building the problem calls no block function. It follows the first block of every axis as far as
+it can without one, down to and including the first built blocks, and checks the axes it finds
+and, if it reaches one, that block's data term. Everything else is checked block by block in
+[`solve`](@ref).
 """
 struct LinearInverseProblem{X,B,P<:Tuple,C<:Tuple} <: AbstractInverseProblem
   xdomain::X
@@ -160,6 +166,8 @@ function solveleaf!(out, p::LinearInverseProblem, spec::AbstractLinearSolverSpec
                     blockshapes(parts, keys(i)))
   x = solve!(init(bp, spec; ctx); callbacks=callbacks === nothing ? nothing : callbacks(i))
   x = t.basis === nothing ? x : t.basis * x
+  # the result lives in host memory: copy a solution from a device once
+  x = x isa Array ? x : Array(x)
   n = unknowns(bp)
   length(x) == n || throw(DimensionMismatch("block $i: the solution has $(length(x)) values, the unknown $n"))
   for (k, r) in pairs(bp.ranges)
