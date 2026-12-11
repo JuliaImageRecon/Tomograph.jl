@@ -54,11 +54,11 @@ makedocs(;
       "Problems" => [
         "Reconstruct Unknowns of Several Parts" => "generated/howto/joint.md",
         "Use Terms of the Backend" => "generated/howto/backend.md",
-        "Write Blocks with Macros" => "generated/howto/macros.md",
+        "Write Separable Problems with Macros" => "generated/howto/macros.md",
       ],
       "Execution" => [
         "Run on the GPU" => "generated/howto/gpu.md",
-        "Share or Copy Operators Across Blocks" => "generated/howto/sharing.md",
+        "Share or Copy Operators Across Subproblems" => "generated/howto/sharing.md",
         "Follow the Iterations" => "generated/howto/callbacks.md",
         "Write an Executor" => "generated/howto/executor.md",
       ],
@@ -71,7 +71,7 @@ makedocs(;
     "Reference" => [
       "Problems and Domains" => "reference/problems.md",
       "Penalties and Constraints" => "reference/penalties.md",
-      "Blocks and Macros" => "reference/blocks.md",
+      "Separable Problems and Macros" => "reference/separable.md",
       "Solving and Executors" => "reference/solving.md",
       "RegularizedLeastSquares Solvers" => "reference/regls.md",
       "Extending" => "reference/extending.md",

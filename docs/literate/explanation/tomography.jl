@@ -69,4 +69,5 @@ fig #hide
 # *domain*, and an array on a domain is a `Tomogram`. Tomograph states its problems on domains.
 # The unknown is not "a vector of 16384 values" but "an image of 128 × 128 pixels of 1 mm around
 # the center, with dimensions `x` and `y`". From the domain, Tomograph knows how to turn the
-# vector of a solver into an image, along which axes a problem may split, and what the result is.
+# vector of a solver into an image, along which dimensions a problem may separate, and what the
+# result is.

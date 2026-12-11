@@ -1,7 +1,7 @@
 # Penalties and Constraints
 
 Penalties favor plausible images, and constraints exclude impossible ones. Both are stated in
-Tomograph's terms, independent of the solver, and they are the same for every block. A penalty is
+Tomograph's terms, independent of the solver, and they are the same for every subproblem. A penalty is
 given on its own (`L2(1.0)`), of a transform of the unknown ([`Transformed`](@ref)), or restricted
 to parts of a joint domain ([`OnPart`](@ref)). Penalties such as [`TV`](@ref) name the dimensions
 they act along, and Tomograph finds them in the domain. Which solver takes which penalties is listed

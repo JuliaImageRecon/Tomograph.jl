@@ -12,8 +12,8 @@ name of the machine.
 The computation is almost always the same kind of problem. We look for the image `x` whose
 simulated measurement `A x` comes closest to the measured data `b`, with penalties that keep the
 image plausible. You give Tomograph the image grid with names for its dimensions (the *domain*),
-say along which dimensions the problem splits into independent *blocks*, such as slices or time
-frames, and give the operator and data of each block. Tomograph solves the blocks with
+say along which dimensions the problem separates into independent *subproblems*, such as slices or
+time frames, and give the operator and data of each subproblem. Tomograph solves the subproblems with
 [RegularizedLeastSquares.jl](https://github.com/JuliaImageRecon/RegularizedLeastSquares.jl), one
 after another or in parallel, and returns the image together with its grid, as a `Tomogram` of
 [Tomograms.jl](https://github.com/JuliaImageRecon/Tomograms.jl).
@@ -39,13 +39,14 @@ summary(image), norm(parent(image) - disc) / norm(disc)
 - The unknown lies on a domain from Tomograms.jl: an image grid in millimeters, with named
   dimensions such as `x`, `y` and `z`, and possibly further dimensions such as `time`. An unknown
   with several parts, for example an image and a background, lies on a joint domain.
-- Blocks split a problem along independent dimensions. They can be nested like the loops of a
-  reconstruction, and an operator built for an outer block is reused by all of its inner blocks.
+- A separable problem splits into independent subproblems along dimensions such as slices or
+  frames. These nest like the loops of a reconstruction, and an operator built for an outer
+  subproblem is reused by all of its inner ones.
 - Penalties, constraints and solvers have names in Tomograph, from `L2` and total variation to
   ADMM. Tomograph checks that the chosen solver accepts the problem and translates both for the
   solver. Terms that need the shape of the image get it from the domain. See the
   [reference](reference/problems.md) for the full list.
-- An executor decides how the blocks run: one after another, or in parallel on several threads.
+- An executor decides how the subproblems run: one after another, or in parallel on several threads.
 - For an image domain, the solution is written into a `Tomogram`.
 
 Reading data, building operators, pre- and post-processing and choosing parameters stay in the

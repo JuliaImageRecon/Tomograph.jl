@@ -1,11 +1,11 @@
 # # Match the Value Order of an Operator
 #
-# The unknown of a block is a flat vector. Tomograph orders its values as the domain of the
-# problem orders them in memory, with the independent axes left out, and the operator must take
-# them in that order. (For a joint domain, the parts follow each other in the order of the
-# [`JointDomain`](@ref Tomograph.JointDomain) keywords.) When an operator expects another order,
-# you can either name the axes of the domain in the operator's order, or put a permutation in front
-# of the operator.
+# The unknown of a subproblem is a flat vector. Tomograph orders its values as the domain of the
+# problem orders them in memory, with the independent dimensions left out, and the operator must
+# take them in that order. (For a joint domain, the parts follow each other in the order of the
+# [`JointDomain`](@ref Tomograph.JointDomain) keywords.) When an operator expects another order, you
+# can either name the dimensions of the domain in the operator's order, or put a permutation in
+# front of the operator.
 
 using Tomograph, Tomograms, LinearOperators
 
@@ -24,10 +24,10 @@ solveit(xdomain, A) = solve(LinearInverseProblem(xdomain, DataTerm(A=A, b=b)),
                                       CGNRSpec(; iterations=50); ctx, eltype=Float64)
 nothing #hide
 
-# ## Name the axes in the operator's order
+# ## Name the dimensions in the operator's order
 #
-# The order of the axes of an `ImageDomain` is its memory order. With `frame` first, the domain
-# matches the operator, and the result is stored with the frame fastest, in the same order as
+# The order of the dimensions of an `ImageDomain` is its memory order. With `frame` first, the
+# domain matches the operator, and the result is stored with the frame fastest, in the same order as
 # `truth`:
 
 framefirst = ImageDomain(grid; axes=(frame=1:2, x=GridAxis(1), y=GridAxis(2)))

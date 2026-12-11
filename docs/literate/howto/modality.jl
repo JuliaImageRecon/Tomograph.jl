@@ -6,8 +6,9 @@
 # The package does four things:
 #
 # 1. It builds the domain: where the image lies and what its dimensions are called.
-# 2. It builds the operators and data of each block, on the requested device and in matching order.
-# 3. It states the problem: the independent axes, the penalties and the solver.
+# 2. It builds the operators and data of each subproblem, on the requested device and in matching
+#    order.
+# 3. It states the problem: the independent dimensions, the penalties and the solver.
 # 4. It post-processes the result, here into Hounsfield units.
 #
 # [Modalities, Problems, Backends and Executors](@ref) explains why the work is divided like this.
@@ -55,15 +56,15 @@ end
 
 ## 3. The problem: the slices are independent. All slices share the scan, so the projector is
 ## built once, for the storage type of `solve`'s context, and shared. An executor that gives each
-## worker its own device would need the projector built per block, with `@storage`. The normal
-## operator keeps a buffer, so it is built per block, which keeps the problem safe for a threaded
-## executor.
+## worker its own device would need the projector built per subproblem, with `@storage`. The
+## normal operator keeps a buffer, so it is built per subproblem, which keeps the problem safe for a
+## threaded executor.
 function reconstruct(acq::Acquisition; matrix=128, fov=128.0, lambda=1.0, iterations=30,
                      storage=Vector{Float32}, executor=Serial(), water=0.2)
   xdomain = imagedomain(acq, matrix, fov)
   A = projector(acq, xdomain, storage)
   problem = @problem xdomain penalties = [L2(lambda)] constraints = [PositiveProjection()] begin
-    @independent z in 1:length(acq.heights)
+    @separate z in 1:length(acq.heights)
     DataTerm(A=A, AHA=normalOperator(A), b=convert(@storage, vec(acq.sinograms[:, :, z])))
   end
   image = solve(problem, CGNRSpec(; iterations); ctx=Context(storage), eltype=Float32, executor)
@@ -101,23 +102,23 @@ images_figure(["z = $(Tomograms.axiscoords(geometry(reco), 3)[z]) mm" => reco[z=
 # ## The checklist
 #
 # **Domains.** Build the domain of the unknown from the acquisition and the reconstruction
-# parameters: a `GridGeometry` in millimeters, and axes named as the package calls them. If the
-# coordinate system of the scanner or patient is known, give it to the grid as its space (see
+# parameters: a `GridGeometry` in millimeters, and dimensions named as the package calls them. If
+# the coordinate system of the scanner or patient is known, give it to the grid as its space (see
 # [Tomograms.jl](https://juliaimagerecon.github.io/Tomograms.jl/dev)), so that the result can be
-# placed in the patient. Unknowns without a grid get a domain of the package
-# ([Reconstruct Unknowns of Several Parts](@ref)).
+# placed in the patient. Unknowns without a grid get a domain of the package ([Reconstruct Unknowns
+# of Several Parts](@ref)).
 #
-# **Operators and data.** Build them per block, with the storage type of the context
-# (`@storage`), so that the same code runs on the CPU and the GPU. The operator takes the values
-# of a block in the memory order of the domain ([Match the Value Order of an Operator](@ref)) and
-# returns the data in the order of `b`. Decide what is shared between blocks by where it is
-# built ([Share or Copy Operators Across Blocks](@ref)).
-# A data term may also hold an initial guess, `DataTerm(A=A, b=b, x0=x0)`, a flat vector over the
-# block's unknown (or its coefficients, with a basis), for example from a quick direct
-# reconstruction. Without it, the solver starts from zero.
+# **Operators and data.** Build them per subproblem, with the storage type of the context
+# (`@storage`), so that the same code runs on the CPU and the GPU. The operator takes the values of
+# a subproblem in the memory order of the domain ([Match the Value Order of an Operator](@ref)) and
+# returns the data in the order of `b`. Decide what is shared between subproblems by where it is
+# built ([Share or Copy Operators Across Subproblems](@ref)). A data term may also hold an initial
+# guess, `DataTerm(A=A, b=b, x0=x0)`, a flat vector over the subproblem's unknown (or its
+# coefficients, with a basis), for example from a quick direct reconstruction. Without it, the
+# solver starts from zero.
 #
-# **The problem.** Mark the independent axes; values that are measured together stay in one
-# block ([Independent and Coupled Values](@ref)). Translate the package's parameters into
+# **The problem.** Mark the independent dimensions; values that are measured together stay in one
+# subproblem ([Independent and Coupled Values](@ref)). Translate the package's parameters into
 # penalties, constraints and a solver spec.
 #
 # **The result.** `solve` returns a `Tomogram` on the domain, with the element type given by
@@ -126,6 +127,6 @@ images_figure(["z = $(Tomograms.axiscoords(geometry(reco), 3)[z]) mm" => reco[z=
 # units, adding metadata. If one reconstruction feeds the next, the package calls `solve` twice.
 #
 # **The executor.** The package also knows whether its operators may be used by several tasks at
-# once, so it chooses the executor and passes it to `solve`, for example `Threaded(over=:z)` for a
+# once, so it chooses the executor and passes it to `solve`, for example `Threaded(dims=:z)` for a
 # stack of slices ([Reconstruct in Parallel](@ref)). Its users only choose how many threads or
 # devices to use.

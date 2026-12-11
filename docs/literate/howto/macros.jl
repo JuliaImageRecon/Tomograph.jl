@@ -1,9 +1,9 @@
-# # Write Blocks with Macros
+# # Write Separable Problems with Macros
 #
-# The reconstruction loop of a modality package is often nested: slices, then repetitions, then
-# time frames, with operators built at some level and shared below it. The macros
-# [`@blocks`](@ref Tomograph.@blocks) and [`@problem`](@ref Tomograph.@problem) keep the shape of
-# that loop and turn it into nested [`Blocks`](@ref Tomograph.Blocks).
+# The reconstruction loop of a modality package is often nested: slices, then repetitions, then time
+# frames, with operators built at some level and shared below it. The macros [`@separable`](@ref
+# Tomograph.@separable) and [`@problem`](@ref Tomograph.@problem) keep the shape of that loop and
+# turn it into nested [`Separable`](@ref Tomograph.Separable).
 
 using Tomograph, Tomograms, LinearAlgebra
 
@@ -20,70 +20,73 @@ nothing #hide
 
 # ## The loop
 #
-# Each `@independent` line starts an axis of the domain, named as in the domain. Its range is
-# always `1:n`, the numbers of the blocks. The statements after it run once per block of that axis.
+# Each `@separate` line separates the problem along a dimension of the domain, named as in the
+# domain. Its range is always `1:n`, the numbers of the subproblems. The statements after it run
+# once per subproblem of that dimension.
 # The operator is built once per slice and shared by both repetitions:
 
 problem = @problem xdomain penalties = [L2(1e-6)] begin
-  @independent z in 1:nz
+  @separate z in 1:nz
   E = encoding(z)
-  @independent repetition in 1:nrep
+  @separate repetition in 1:nrep
   DataTerm(A=E, b=E * fill(Float64(10z + repetition), 16))
 end
 
-# Building the problem runs none of the block code yet. `solve` runs it once per block:
+# Building the problem runs none of the code of the subproblems yet. `solve` runs it once per
+# subproblem:
 
 calls[] = 0
 reco = solve(problem, CGNRSpec(; iterations=20); ctx=Context(Vector{Float64}), eltype=Float64)
 calls[], parent(reco)[1, 1, :, :]
 
-# The output shows three calls of `encoding` for six blocks, and the value of pixel (1, 1) of every
-# slice (rows) and repetition (columns), `10z + repetition`. Moving `E = encoding(z)` below the
-# second `@independent` would build it once per block, six times. Statements before the first
-# `@independent` run once, when the problem is built.
+# The output shows three calls of `encoding` for six subproblems, and the value of pixel (1, 1) of
+# every slice (rows) and repetition (columns), `10z + repetition`. Moving `E = encoding(z)` below
+# the second `@separate` would build it once per subproblem, six times. Statements before the first
+# `@separate` run once, when the problem is built.
 #
-# ## Named data axes
+# ## Names in the data
 #
-# When the axis has another name in the measured data than in the image, `=>` gives both. The
-# blocks run along `z` of the image, and `slice` is only a label, shown when the blocks are
+# When the dimension has another name in the measured data than in the image, `=>` gives both. The
+# problem separates along `z` of the image, and `slice` is only a label, shown when the problem is
 # printed:
 
-blocks = @blocks begin
-  @independent z in 1:nz => :slice
+separable = @separable begin
+  @separate z in 1:nz => :slice
   E = encoding(z)
-  @independent repetition in 1:nrep
+  @separate repetition in 1:nrep
   DataTerm(A=E, b=E * fill(Float64(10z + repetition), 16))
 end
-blocks
+separable
 
 # ## Storage and helper functions
 #
 # `@storage` is the storage type of the context passed to `solve`, for building operators and data
-# on the right device. It is available after the first `@independent`. Helper functions receive
+# on the right device. It is available after the first `@separate`. Helper functions receive
 # the context with `@context` and may use `@storage` themselves:
 
 function devicedata(z, r, @context)
   convert(@storage, data(z, r))
 end
-blocks = @blocks begin
-  @independent z in 1:nz
+separable = @separable begin
+  @separate z in 1:nz
   E = encoding(z)
-  @independent repetition in 1:nrep
+  @separate repetition in 1:nrep
   DataTerm(A=E, b=devicedata(z, repetition, @context))
 end
-blocks
+separable
 
 # ## What the macros expand to
 #
-# `@blocks` writes nested `Blocks` with `do` blocks and nothing else. The first problem above is
+# `@separable` writes nested `Separable` with `do` blocks and nothing else. The first problem above
+# is
 
-problem = LinearInverseProblem(xdomain, Blocks(:z, nz) do z, ctx
+problem = LinearInverseProblem(xdomain, Separable(:z, nz) do z, ctx
   E = encoding(z)
-  Blocks(:repetition, nrep) do repetition, ctx
+  Separable(:repetition, nrep) do repetition, ctx
     DataTerm(A=E, b=E * fill(Float64(10z + repetition), 16))
   end
 end; penalties=[L2(1e-6)])
 
-# When every block has the same term, `Blocks(:repetition, term, nrep)` shares one term without a
-# function; when the terms exist already, `Blocks(:repetition, [term1, term2])` takes them as a
-# vector.
+# When every subproblem has the same term, `Separable(:repetition, term, nrep)` shares one term
+# without a function; when the terms exist already, `Separable(:repetition, [term1, term2])` takes
+# them as a vector.

@@ -6,8 +6,8 @@
 # Reconstruction means finding an `x` for which `A x` is close to the measured `b`. Tomograph.jl
 # sets up such problems and solves them.
 #
-# Here we simulate a CT scan of one slice and reconstruct it. [Tomography and Inverse Problems](@ref)
-# has more background.
+# Here we simulate a CT scan of one slice and reconstruct it. [Tomography and Inverse
+# Problems](@ref) has more background.
 
 using Tomograph, Tomograms, CTOperators, LinearOperatorCollection, ImagePhantoms
 using Tomograms: axiscoords
@@ -99,11 +99,11 @@ onepixel = zeros(Float32, n^2); onepixel[k] = 1
 # ## The solution
 #
 # [`solve`](@ref Tomograph.solve) takes the problem and a *solver spec*, which names the solver and
-# its options, here 30 iterations of CGNR. It also needs two keywords. `ctx` is a
-# [`Context`](@ref Tomograph.Context), which tells blocks that build their own operators what array
-# type to use (see [Run on the GPU](@ref)); in this example it has no effect. `eltype` is the
-# element type of the result. Its default is `ComplexF64`, because MRI and MPI data are complex;
-# without `eltype=Float32` this CT image would come back as a complex array.
+# its options, here 30 iterations of CGNR. It also needs two keywords. `ctx` is a [`Context`](@ref
+# Tomograph.Context), which tells subproblems that build their own operators what array type to use
+# (see [Run on the GPU](@ref)); in this example it has no effect. `eltype` is the element type of
+# the result. Its default is `ComplexF64`, because MRI and MPI data are complex; without
+# `eltype=Float32` this CT image would come back as a complex array.
 
 ctx = Context(Vector{Float32})
 reco = solve(problem, CGNRSpec(; iterations=30); ctx, eltype=Float32)
@@ -137,6 +137,6 @@ axiscoords(geometry(reco), 1)[1:3]
 #
 # ## Next steps
 #
-# * [Reconstruct a Stack of Slices](@ref) splits a problem into independent blocks.
+# * [Reconstruct a Stack of Slices](@ref) separates a problem into independent subproblems.
 # * [Use Operators from Other Packages](@ref) passes other kinds of operators.
 # * [Modalities, Problems, Backends and Executors](@ref) explains how Tomograph divides the work.

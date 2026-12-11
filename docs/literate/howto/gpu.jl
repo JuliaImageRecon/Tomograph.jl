@@ -1,9 +1,9 @@
 # # Run on the GPU
 #
-# Tomograph doesn't move data to a device. The operators and the data of a block live where the
-# block function puts them, and the solver backend computes where they are. To run on a GPU, the
-# block functions build them there. The [`Context`](@ref Tomograph.Context) passed to `solve`
-# carries the storage type, and the block functions read it.
+# Tomograph doesn't move data to a device. The operators and the data of a subproblem live where the
+# function of the `Separable` puts them, and the solver backend computes where they are. To run on
+# a GPU, the function builds them there. The [`Context`](@ref Tomograph.Context) passed to `solve`
+# carries the storage type, and the function reads it.
 #
 # This page shows the code for an NVIDIA GPU with CUDA.jl. The documentation is built without a
 # GPU, so it runs the same code with CPU arrays; only the line that chooses the array type
@@ -27,7 +27,7 @@ nothing #hide
 # ## Build operators and data on the device
 #
 # We use a stack of slices as in [Reconstruct a Stack of Slices](@ref). The context holds the
-# vector type of the device. A block function reads it with `storage(ctx)` and builds its operator
+# vector type of the device. A function reads it with `storage(ctx)` and builds its operator
 # and data there. The projector of CTOperators.jl takes the array type as `storage`:
 
 n, nz = 128, 2
@@ -37,25 +37,25 @@ slice = GridGeometry((n, n); center=(0, 0))
 scan = parallel_beam(; angles=range(0, pi, 181)[1:180], nu=192, nv=1, du=1.0)
 sinograms = [Array(JosephProjector(slice, scan) * truth[:, :, z]) for z in 1:nz]
 
-blocks = Blocks(:z, nz) do z, ctx
+perslice = Separable(:z, nz) do z, ctx
   S = storage(ctx)                                          # CuVector{Float32} on the GPU
   A = JosephProjector(slice, scan; storage=gpu)
   DataTerm(A=A, AHA=normalOperator(A), b=convert(S, vec(sinograms[z])))
 end
 xdomain = ImageDomain(volume; axes=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3)))
-problem = LinearInverseProblem(xdomain, blocks; penalties=[L2(1.0)])
+problem = LinearInverseProblem(xdomain, perslice; penalties=[L2(1.0)])
 nothing #hide
 
 # ## Solve
 #
-# The context is passed to every block function. The solver then computes with the arrays the
-# block functions built:
+# The context is passed to every call of the function. The solver then computes with the arrays it
+# built:
 
 ctx = Context(gpu{Float32,1})
 reco = solve(problem, CGNRSpec(; iterations=30); ctx, eltype=Float32)
 summary(reco)
 
-# The solution of each block is computed on the device and copied to the host, into the result.
+# The solution of each subproblem is computed on the device and copied to the host, into the result.
 # The result is a `Tomogram` in host memory.
 
 images_figure(["slice $z" => reco[z=z] for z in 1:nz]; colorrange=(0, 0.4)) #hide

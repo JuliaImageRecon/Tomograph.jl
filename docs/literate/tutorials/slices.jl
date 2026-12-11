@@ -1,8 +1,9 @@
 # # Reconstruct a Stack of Slices
 #
 # If a volume is scanned slice by slice, each slice can be reconstructed on its own. Here we
-# reconstruct four slices of a 3D phantom as four independent blocks of one problem and get back
-# one 3D `Tomogram`. [Independent and Coupled Values](@ref) explains when values are independent.
+# reconstruct four slices of a 3D phantom as four independent subproblems of one problem and get
+# back one 3D `Tomogram`. [Independent and Coupled Values](@ref) explains when values are
+# independent.
 
 using Tomograph, Tomograms, CTOperators, LinearOperatorCollection, LinearAlgebra
 using Tomograms: axiscoords
@@ -34,23 +35,23 @@ end
 data = [scan_slice(A, z) for z in 1:nz]
 images_figure(["z = $(axiscoords(volume, 3)[z]) mm" => truth[:, :, z] for z in 1:nz]; colorrange=(0, 0.4), px=200) #hide
 
-# ## Blocks along z
+# ## Separable along z
 #
 # The domain of the unknown is the 3D grid, with its dimensions named `x`, `y` and `z`.
-# [`Blocks`](@ref Tomograph.Blocks) split the problem along `z`. The function gives the data term
-# of block `z`. It receives the number of the block and a context, which says what array type to
-# build for and which this example doesn't need (see [Run on the GPU](@ref)). The operator is the
-# same for all slices, so we build it once, outside the function.
+# [`Separable`](@ref Tomograph.Separable) separates the problem along `z`. The function gives the
+# data term of subproblem `z`. It receives the number of the subproblem and a context, which says
+# what array type to build for and which this example doesn't need (see [Run on the GPU](@ref)). The
+# operator is the same for all slices, so we build it once, outside the function.
 
 xdomain = ImageDomain(volume; axes=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3)))
 N = normalOperator(A)
-blocks = Blocks(:z, nz) do z, ctx
+perslice = Separable(:z, nz) do z, ctx
   DataTerm(A=A, AHA=N, b=vec(data[z]))
 end
-problem = LinearInverseProblem(xdomain, blocks; penalties=[L2(1.0)])
+problem = LinearInverseProblem(xdomain, perslice; penalties=[L2(1.0)])
 
-# Each block solves `min ‖A x_z − b_z‖² + λ ‖x_z‖²` for the values of its slice, and its solution is
-# written into its slice of the result:
+# Each subproblem solves `min ‖A x_z − b_z‖² + λ ‖x_z‖²` for the values of its slice, and its
+# solution is written into its slice of the result:
 
 ctx = Context(Vector{Float32})
 reco = solve(problem, CGNRSpec(; iterations=30); ctx, eltype=Float32)
@@ -66,32 +67,32 @@ images_figure(permutedims(hcat(["truth, slice $z" => truth[:, :, z] for z in 1:n
 
 axiscoords(geometry(reco), 3)
 
-# Sharing `N` between the blocks is fine here, because the blocks run one after another. A normal
-# operator keeps a buffer, so blocks that run in parallel need one each; [Reconstruct in
+# Sharing `N` between the subproblems is fine here, because they run one after another. A normal
+# operator keeps a buffer, so subproblems that run in parallel need one each; [Reconstruct in
 # Parallel](@ref) shows how.
 #
-# ## An operator per block
+# ## An operator per subproblem
 #
-# If the scan differs from slice to slice, each block builds its own operator. Here every second
-# slice is scanned with half the views. The operator is built inside the block function, once per
+# If the scan differs from slice to slice, each subproblem builds its own operator. Here every
+# second slice is scanned with half the views. The operator is built inside the function, once per
 # slice, and the data are as noisy as before:
 
 views(z) = isodd(z) ? angles : range(0, pi, 91)[1:90]
-blocks = Blocks(:z, nz) do z, ctx
+perslice = Separable(:z, nz) do z, ctx
   Az = JosephProjector(slice, parallel_beam(; angles=views(z), nu=192, nv=1, du=1.0))
   DataTerm(A=Az, AHA=normalOperator(Az), b=vec(scan_slice(Az, z)))
 end
-perblock = LinearInverseProblem(xdomain, blocks; penalties=[L2(1.0)])
-reco = solve(perblock, CGNRSpec(; iterations=30); ctx, eltype=Float32)
+ownoperators = LinearInverseProblem(xdomain, perslice; penalties=[L2(1.0)])
+reco = solve(ownoperators, CGNRSpec(; iterations=30); ctx, eltype=Float32)
 images_figure(["slice $z, $(length(views(z))) views" => parent(reco)[:, :, z] for z in 1:nz]; colorrange=(0, 0.4), px=200) #hide
 
 # The slices with 90 views are noisier and show faint streaks.
 #
 # ## The whole stack as one operator
 #
-# Blocks are optional. CTOperators can also project the whole volume at once: a detector with four
-# rows 4 mm apart sees one slice per row, because parallel rays stay within their slice. With this
-# operator the problem has a single data term, and the solver handles all slices together.
+# Separating is optional. CTOperators can also project the whole volume at once: a detector with
+# four rows 4 mm apart sees one slice per row, because parallel rays stay within their slice. With
+# this operator the problem has a single data term, and the solver handles all slices together.
 
 scan3d = parallel_beam(; angles, nu=192, nv=nz, du=1.0, dv=4.0)
 A3 = JosephProjector(volume, scan3d)
@@ -106,9 +107,9 @@ norm(parent(reco3) - truth) / norm(truth)
 
 images_figure(["slice $z, one operator" => parent(reco3)[:, :, z] for z in 1:nz]; colorrange=(0, 0.4), px=200) #hide
 
-# Both ways give similar errors. Blocks solve one small problem at a time and can run in parallel.
-# One operator solves the whole volume at once and needs memory for all of it. In a cone-beam
-# scan the rays are tilted, so a ray passes through several slices; then only the single operator
-# is correct.
+# Both ways give similar errors. Subproblems are small, solved one at a time, and can run in
+# parallel. One operator solves the whole volume at once and needs memory for all of it. In a
+# cone-beam scan the rays are tilted, so a ray passes through several slices; then only the single
+# operator is correct.
 #
-# [Reconstruct a Time Series](@ref) splits a problem along time and writes the blocks as a loop.
+# [Reconstruct a Time Series](@ref) separates a problem along time and writes it as a loop.

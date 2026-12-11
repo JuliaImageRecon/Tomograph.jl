@@ -1,8 +1,8 @@
 # # Reconstruct Coupled Values
 #
 # In MRI with a receive array, all coils measure the same image at once, each weighted with its
-# own sensitivity. We reconstruct the coils separately, as independent blocks, and then together,
-# as one block whose operator couples them, from undersampled data.
+# own sensitivity. We reconstruct the coils separately, as independent subproblems, and then
+# together, as one problem whose operator couples them, from undersampled data.
 
 using Tomograph, Tomograms, LinearOperatorCollection, FFTW
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
@@ -38,19 +38,19 @@ sum(sampled) / n^2
 
 # A little more than half of the lines are measured.
 
-# ## The coils as independent blocks
+# ## The coils as independent subproblems
 #
 # Reconstructed one at a time, each coil gives its own image, the object times the coil's
-# sensitivity. The domain of the unknown has a coil axis, and the blocks run along it. We combine
-# the coil images by the root of the sum of squares and divide by the combined sensitivity, so that
-# only the reconstruction errors remain.
+# sensitivity. The domain of the unknown has a coil dimension, and the problem separates along it.
+# We combine the coil images by the root of the sum of squares and divide by the combined
+# sensitivity, so that only the reconstruction errors remain.
 
 coildomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2), coil=CategoricalAxis(1:nc)))
-blocks = Blocks(:coil, nc) do c, ctx
+percoil = Separable(:coil, nc) do c, ctx
   DataTerm(A=S * F, b=data[c])
 end
 ctx = Context(Vector{ComplexF64})
-separate = LinearInverseProblem(coildomain, blocks; penalties=[L2(1e-3)])
+separate = LinearInverseProblem(coildomain, percoil; penalties=[L2(1e-3)])
 coilimages = solve(separate, CGNRSpec(; iterations=20); ctx)
 rss(images) = sqrt.(dropdims(sum(abs2, images; dims=3); dims=3))
 combined = rss(parent(coilimages)) ./ rss(cat(sensitivities...; dims=3))
@@ -61,12 +61,12 @@ images_figure(["coil image $c" => Tomogram(abs.(parent(coilimages)[:, :, c]), gr
 # field of view lies on top of it. Solving every coil on its own can't bring the missing lines
 # back.
 #
-# ## The coils as one block
+# ## The coils as one problem
 #
 # All coils see the same image. Solved together, the unknown is that one image, and the operator
 # stacks the operators of the coils. Two pixels that fold onto each other are weighted differently
 # by each coil, so with four coils their values can be told apart. This is the idea of SENSE. The
-# problem has one data term and no blocks:
+# problem has one data term and doesn't separate:
 
 E = vcat([coil(c) for c in 1:nc]...)
 imagedomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
@@ -76,7 +76,7 @@ reco = solve(problem, CGNRSpec(; iterations=20); ctx)
 images_figure(["phantom" => Tomogram(truth, grid), "coils one by one" => Tomogram(combined, grid), #hide
                "coils together" => reco]; truth=Tomogram(truth, grid), colorrange=(0, 0.6), px=230) #hide
 
-# Values that must be solved together go into one operator, and the problem is split only along
+# Values that must be solved together go into one operator, and the problem separates only along
 # values that can be solved separately. Both occur together: in a stack of slices measured with
-# several coils, the slices are independent blocks, and each block holds all coils of its slice.
+# several coils, the slices are independent subproblems, and each holds all coils of its slice.
 # [Independent and Coupled Values](@ref) explains the choice.

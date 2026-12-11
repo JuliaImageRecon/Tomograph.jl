@@ -2,10 +2,10 @@
 #
 # A dynamic scan measures the same slice again and again while something changes. Here a lesion
 # takes up a contrast agent and washes it out again. We reconstruct every frame on its own, so time
-# is an independent axis. (A penalty along time, such as [`Nuclear`](@ref Tomograph.Nuclear), would
-# couple the frames instead.) We start from the loop a modality package would write, then express
-# it as [`Blocks`](@ref Tomograph.Blocks), and then with the macro
-# [`@problem`](@ref Tomograph.@problem).
+# is an independent dimension. (A penalty along time, such as [`Nuclear`](@ref Tomograph.Nuclear),
+# would couple the frames instead.) We start from the loop a modality package would write, then
+# express it as [`Separable`](@ref Tomograph.Separable), and then with the macro [`@problem`](@ref
+# Tomograph.@problem).
 
 using Tomograph, Tomograms, LinearOperatorCollection, NFFT, RegularizedLeastSquares
 using Tomograms: axiscoords
@@ -59,17 +59,17 @@ for t in 1:nt
   result[:, :, t] = reshape(solve!(solver, data[t]), n, n)
 end
 
-# ## The same as blocks
+# ## The same as a separable problem
 #
-# The domain of the unknown gets a time axis with the times of the frames. `Blocks` split the
-# problem along it, and the block function builds what the body of the loop built:
+# The domain of the unknown gets a time axis with the times of the frames. `Separable` separates
+# the problem along it, and its function builds what the body of the loop built:
 
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2), time=NumericAxis(times; unit="s")))
-blocks = Blocks(:time, nt) do t, ctx
+perframe = Separable(:time, nt) do t, ctx
   E = encoding(t)
   DataTerm(A=E, AHA=normalOperator(E), b=data[t])
 end
-problem = LinearInverseProblem(xdomain, blocks; penalties=[L2(λ)])
+problem = LinearInverseProblem(xdomain, perframe; penalties=[L2(λ)])
 ctx = Context(Vector{ComplexF64})
 reco = solve(problem, CGNRSpec(; iterations); ctx)
 parent(reco) ≈ result
@@ -96,19 +96,19 @@ Tomograms.axis(reco, :time)
 
 # ## The same with a macro
 #
-# [`@problem`](@ref Tomograph.@problem) reads like the loop. The line `@independent time in 1:nt`
-# splits the problem along the axis `time` of `xdomain`, so the name must match the domain. The
-# lines after it run once per frame, and the last expression is the data term. The macro expands
+# [`@problem`](@ref Tomograph.@problem) reads like the loop. The line `@separate time in 1:nt`
+# separates the problem along the dimension `time` of `xdomain`, so the name must match the domain.
+# The lines after it run once per frame, and the last expression is the data term. The macro expands
 # to the constructors above.
 
 problem = @problem xdomain penalties = [L2(λ)] begin
-  @independent time in 1:nt
+  @separate time in 1:nt
   E = encoding(time)
   DataTerm(A=E, AHA=normalOperator(E), b=data[time])
 end
 parent(solve(problem, CGNRSpec(; iterations); ctx)) ≈ result
 
-# Blocks nest like loops. `@independent z in 1:nz` before `@independent time in 1:nt` would split a
-# stack of slices first and share what is computed per slice among its frames.
-# [Write Blocks with Macros](@ref) shows more. [Reconstruct Coupled Values](@ref) shows the
+# `Separable` nests like loops. `@separate z in 1:nz` before `@separate time in 1:nt` would
+# separate a stack of slices first and share what is computed per slice among its frames. [Write
+# Separable Problems with Macros](@ref) shows more. [Reconstruct Coupled Values](@ref) shows the
 # opposite case: values that must be solved together.

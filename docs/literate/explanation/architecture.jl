@@ -2,16 +2,16 @@
 #
 # Reconstruction software combines several kinds of knowledge. A *modality* package knows what a
 # scanner measures and how its data are stored. The *problem* describes the reconstruction as an
-# optimization problem. A *solver backend* solves one block of it, and an *executor* decides where
-# and when the blocks run. Tomograph holds the problem and talks to backends and executors through
-# small interfaces. It knows nothing about any modality.
+# optimization problem. A *solver backend* solves one subproblem of it, and an *executor* decides
+# where and when the subproblems run. Tomograph holds the problem and talks to backends and
+# executors through small interfaces. It knows nothing about any modality.
 #
 # In the diagram, an arrow points from a package to one it uses.
 
 using Tomograph #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
 diagram([(0.2, 2.5, 2.8, 1.2, "modality package\ndata, operators,\npre- and post-processing", :steelblue), #hide
-         (3.6, 2.5, 2.8, 1.2, "Tomograph\ndomains, blocks,\npenalties, solver specs", :darkorange), #hide
+         (3.6, 2.5, 2.8, 1.2, "Tomograph\ndomains, subproblems,\npenalties, solver specs", :darkorange), #hide
          (7.0, 2.5, 2.8, 1.2, "solver backend\nCGNR, Kaczmarz, FISTA\n(RegularizedLeastSquares)", :seagreen), #hide
          (7.0, 0.3, 2.8, 1.2, "executor\nserial, threads,\nyour own", :firebrick), #hide
          (3.6, 0.3, 2.8, 1.2, "Tomograms\ndomains and images", :purple)], #hide
@@ -22,7 +22,7 @@ diagram([(0.2, 2.5, 2.8, 1.2, "modality package\ndata, operators,\npre- and post
 #
 # A modality package reads the measured data and knows what they mean. It builds the operators,
 # which may be anything from a matrix read from disk to a GPU kernel. It decides the
-# reconstruction grid, which axes of the acquisition are independent, and which penalties its
+# reconstruction grid, which dimensions of the acquisition are independent, and which penalties its
 # users may choose. After the reconstruction, it post-processes the image, for example by taking
 # the real part, scaling to physical units, or combining images. All of this is specific to the
 # modality, so none of it is in Tomograph.
@@ -30,11 +30,11 @@ diagram([(0.2, 2.5, 2.8, 1.2, "modality package\ndata, operators,\npre- and post
 # ## The problem
 #
 # Tomograph knows the structure of a reconstruction: the domain of the unknown, how the problem
-# splits into blocks, the data term of each block, and the penalties and constraints. It sees
-# operators only through their size. With this, it checks a problem before any expensive work
-# (whether the blocks match the domain and the operators fit), runs the code of each block, and
-# writes each solution into the right place of the result. The code is in `src/problems/` and
-# `src/blocks/`.
+# separates into subproblems, the data term of each subproblem, and the penalties and constraints.
+# It sees operators only through their size. With this, it checks a problem before any expensive
+# work (whether the subproblems match the domain and the operators fit), runs the code of each
+# subproblem, and writes each solution into the right place of the result. The code is in
+# `src/problems/` and `src/separable/`.
 #
 # ## The backend
 #
@@ -46,16 +46,16 @@ diagram([(0.2, 2.5, 2.8, 1.2, "modality package\ndata, operators,\npre- and post
 # problems stay the same.
 #
 # A backend implements three functions. `check` looks at the penalties and constraints of the whole
-# problem before any block is built, and refuses what its solver can't do. `init` turns the problem
-# of one block into a solver, and refuses data terms that lack what the solver needs, such as a
+# problem before any subproblem is built, and refuses what its solver can't do. `init` turns one
+# subproblem into a solver, and refuses data terms that lack what the solver needs, such as a
 # matrix for Kaczmarz. `solve!` runs the solver. [Extending](@ref) lists them.
 #
 # ## The executor
 #
-# The blocks of an independent axis can run in any order and at the same time. Whether they
-# should, and where, depends on the machine and on the operators: a GPU per task, a pool of
-# threads, or one after another because the operators keep state. An executor makes this choice
-# (in `src/execution/`). It names the axes it may run in parallel and runs their blocks, and
+# The subproblems along a dimension can run in any order and at the same time. Whether they should,
+# and where, depends on the machine and on the operators: a GPU per task, a pool of threads, or one
+# after another because the operators keep state. An executor makes this choice (in
+# `src/execution/`). It names the dimensions it may run in parallel and runs their subproblems, and
 # `solve` does the rest. The package that builds the operators picks the executor, since only it
 # knows whether they may be shared. [Reconstruct in Parallel](@ref) uses one, and [Write an
 # Executor](@ref) writes one.

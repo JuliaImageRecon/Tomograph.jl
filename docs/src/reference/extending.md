@@ -25,7 +25,7 @@ subtypes of `AbstractPenalty`, which a backend translates.
 Tomograph.AbstractInverseProblem
 Tomograph.AbstractLinearSolverSpec
 Tomograph.AbstractPenalty
-Tomograph.BlockProblem
+Tomograph.Subproblem
 Tomograph.check
 Tomograph.init
 Tomograph.solve!
@@ -34,14 +34,14 @@ Tomograph.isbackendterm
 
 ## Executors
 
-An executor names the axes it may run in parallel and runs the jobs of those axes, either itself
-(`foreachjob`) or as a pool of workers (`workers`, `withworker`).
+An executor names the dimensions it may run in parallel and runs the subproblems along them,
+either itself (`foreachsubproblem`) or as a pool of workers (`workers`, `withworker`).
 
 ```@docs
 Tomograph.AbstractExecutor
 Tomograph.Worker
-Tomograph.parallelaxes
-Tomograph.foreachjob
+Tomograph.paralleldims
+Tomograph.foreachsubproblem
 Tomograph.workers
 Tomograph.withworker
 ```

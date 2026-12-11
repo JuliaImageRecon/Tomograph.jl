@@ -74,5 +74,5 @@ images_figure(["phantom" => Tomogram(truth, grid), "unweighted" => unweighted, "
 #
 # Which weights are right depends on the scanner and the data: a noise model, a sampling density,
 # a selection of frequencies. That knowledge belongs to the modality package, which builds the
-# weighted operator and data for each block, in the block function. Tomograph sees a data term like
+# weighted operator and data for each subproblem, in the function. Tomograph sees a data term like
 # any other.

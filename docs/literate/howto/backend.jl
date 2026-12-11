@@ -31,7 +31,7 @@ nothing #hide
 # Suppose we know that the object lies inside a circle of 60 mm radius. Outside it, the image
 # should be zero, and inside it we don't want to bias the values. RegularizedLeastSquares'
 # `MaskedRegularization` applies a term to the values selected by a mask. The mask is a flat
-# vector over the unknown of a block, in the memory order of the domain. A masked L2 term is
+# vector over the unknown of a subproblem, in the memory order of the domain. A masked L2 term is
 # applied by its proximal map, so it needs a solver with proximal steps, such as FISTA or ADMM:
 
 outside = vec([hypot(x, y) > 60 for x in axiscoords(grid, 1), y in axiscoords(grid, 2)])
@@ -46,14 +46,13 @@ images_figure(["phantom" => Tomogram(truth, grid), "no penalty" => nomask, "pena
 #
 # ## What Tomograph checks
 #
-# Tomograph sorts a term of the backend into the penalties or the projections, so that it can
-# check how many terms the solver takes, and passes it to the solver of every block. It doesn't
-# check that the term fits the unknown of a block (here, that the mask has one value per pixel),
-# and it can't fill in shapes. With a basis, the term acts on the coefficients, not on the image.
-# With [`OnPart`](@ref Tomograph.OnPart), Tomograph wraps it so that it acts on the values of the
-# part.
+# Tomograph sorts a term of the backend into the penalties or the projections, so that it can check
+# how many terms the solver takes, and passes it to the solver of every subproblem. It doesn't check
+# that the term fits the unknown of a subproblem (here, that the mask has one value per pixel), and
+# it can't fill in shapes. With a basis, the term acts on the coefficients, not on the image. With
+# [`OnPart`](@ref Tomograph.OnPart), Tomograph wraps it so that it acts on the values of the part.
 #
-# The same term object is passed to every block. If blocks run in parallel and the term keeps
-# buffers, build it inside the block function instead; that is not possible for the penalties of
-# the problem, so use a parallel executor only with terms that are safe to share. Prefer
-# Tomograph's own terms where they exist.
+# The same term object is passed to every subproblem. If subproblems run in parallel and the term
+# keeps buffers, build it inside the function of the `Separable` instead; that is not possible for
+# the penalties of the problem, so use a parallel executor only with terms that are safe to share.
+# Prefer Tomograph's own terms where they exist.

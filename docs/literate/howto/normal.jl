@@ -49,7 +49,7 @@ images_figure(["from A and b" => full, "from A'A and A'b" => normal]; truth=Tomo
 # ## Solvers that need the rows
 #
 # Kaczmarz's method works row by row on `A` and `b`, so it can't run on the normal equations. The
-# backend throws an error when the block is set up:
+# backend throws an error when the subproblem is set up:
 
 try
   solve(problem, KaczmarzSpec(; iterations=5); ctx, eltype=Float32)

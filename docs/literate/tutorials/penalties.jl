@@ -49,8 +49,8 @@ images_figure(["no penalty" => plain, "λ = 10" => mild, "λ = 200" => strong]; 
 # Started](@ref)), and `λ` is measured against that. With fewer views or a weaker
 # operator, the same `λ` is a stronger penalty. A practical way is to try values a factor of 3
 # apart. The solver specs also take `normalizeReg = MeasurementBasedNormalization()` (from
-# RegularizedLeastSquares), which scales `λ` with the data, so that one value suits blocks of
-# different scale.
+# RegularizedLeastSquares), which scales `λ` with the data, so that one value suits subproblems
+# of different scale.
 #
 # ## A constraint
 #
@@ -81,7 +81,7 @@ images_figure(["L2, nonnegative" => positive, "total variation, nonnegative" => 
               truth=Tomogram(truth, grid), colorrange=(0, 0.4)) #hide
 
 # The noise is gone and the edges stay sharp. The price is a patchy look: small, low-contrast
-# details merge with their surroundings. In a volume or a time series solved as one block,
+# details merge with their surroundings. In a volume or a time series solved as one problem,
 # `TV(λ; dims=(:x, :y))` takes differences only along `x` and `y`.
 #
 # ## Other penalties
