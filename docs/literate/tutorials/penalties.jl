@@ -27,7 +27,7 @@ ctx = Context(Vector{Float32})
 solvewith(spec; kwargs...) = solve(LinearInverseProblem(xdomain, term; kwargs...), spec; ctx, eltype=Float32)
 nothing #hide
 
-# ## An L2 penalty
+# ## Adding an L2 penalty
 #
 # The penalty `λ ‖x‖²` keeps the image small where the data say little:
 #
@@ -52,7 +52,7 @@ images_figure(["no penalty" => plain, "λ = 10" => mild, "λ = 200" => strong]; 
 # RegularizedLeastSquares), which scales `λ` with the data, so that one value suits subproblems
 # of different scale.
 #
-# ## A constraint
+# ## Keeping the attenuation positive
 #
 # Attenuation can't be negative, and [`PositiveProjection`](@ref Tomograph.PositiveProjection)
 # enforces this. CGNR applies it only once, after its last iteration, which just cuts off the
@@ -68,7 +68,7 @@ images_figure(["CGNR, cut off" => cut, "FISTA" => free, "FISTA, nonnegative" => 
 
 # The constraint lowers the error further, mostly outside the head, where the values must be zero.
 #
-# ## Total variation
+# ## Preserving edges with total variation
 #
 # The L2 penalty prefers small values everywhere, so it smooths edges along with the noise. Total
 # variation, the sum of the magnitudes of the differences between neighboring pixels, prefers
@@ -84,7 +84,7 @@ images_figure(["L2, nonnegative" => positive, "total variation, nonnegative" => 
 # details merge with their surroundings. In a volume or a time series solved as one problem,
 # `TV(λ; dims=(:x, :y))` takes differences only along `x` and `y`.
 #
-# ## Other penalties
+# ## Finding further penalties
 #
 # Tomograph also has penalties for group sparsity ([`L21`](@ref Tomograph.L21)), low rank of an
 # image series ([`Nuclear`](@ref Tomograph.Nuclear), [`LLR`](@ref Tomograph.LLR)), learned

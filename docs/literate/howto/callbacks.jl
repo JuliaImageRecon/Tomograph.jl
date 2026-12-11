@@ -25,7 +25,7 @@ xdomain = ImageDomain(volume; axes=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3))
 problem = LinearInverseProblem(xdomain, perslice; penalties=[L2(1.0)])
 nothing #hide
 
-# ## One callback per subproblem
+# ## Tracking each subproblem
 #
 # `StoreConvergenceCallback` of RegularizedLeastSquares records the residual of every iteration.
 # The function below makes one for each subproblem and keeps it under the subproblem's index, a
@@ -44,7 +44,7 @@ solve(problem, CGNRSpec(; iterations=8); ctx=Context(Vector{Float32}), eltype=Fl
 # the function may also return a function of the solver and the iteration, for example to print
 # progress: `callbacks = i -> (solver, k) -> println(i, " ", k)`.
 #
-# ## With threads
+# ## Tracking subproblems on threads
 #
 # With a parallel executor such as `Threaded(dims=:z)`, the function is called in the task that
 # solves the subproblem, and several tasks may call it at the same time. Writing into a shared

@@ -19,7 +19,7 @@ nothing #hide
 
 Threads.nthreads()
 
-# ## The problem
+# ## Setting up the frames
 #
 # Forty-eight frames of a slice in which a lesion takes up a contrast agent, as in [Reconstruct a
 # Time Series](@ref), four frames per second. Each frame samples the center of its Fourier space
@@ -44,7 +44,7 @@ spec = CGNRSpec(; iterations=20)
 ctx = Context(Vector{ComplexF64})
 nothing #hide
 
-# ## Serial and threaded
+# ## Running the frames on threads
 #
 # Without an executor, `solve` uses `Serial()`. `Threaded(dims=:time)` solves the subproblems along
 # `time` in parallel tasks:
@@ -111,7 +111,7 @@ parent(greedy) ≈ parent(serial)
 # `OhMyThreads.DynamicScheduler(; ntasks=2)` to use only two tasks. The [OhMyThreads
 # documentation](https://juliafolds2.github.io/OhMyThreads.jl/stable/) lists them.
 #
-# ## Errors
+# ## Handling a failed subproblem
 #
 # If a subproblem fails, no further subproblems are started. Those already running finish, and then
 # `solve` throws the error of the failed subproblem, as it would without threads:
@@ -126,7 +126,7 @@ catch err
   err
 end
 
-# ## Nested subproblems
+# ## Running one level of a nested problem in parallel
 #
 # When a problem separates along several dimensions, such as slices of every time frame, `dims`
 # names the dimensions to run in parallel, for example `Threaded(dims=:time)` to run the frames in

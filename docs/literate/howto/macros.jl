@@ -18,7 +18,7 @@ encoding(z) = (calls[] += 1; Matrix(1.0I, 16, 16) .+ 0.1z)
 data(z, r) = encoding(z) * fill(Float64(10z + r), 16)
 nothing #hide
 
-# ## The loop
+# ## Writing the loop
 #
 # Each `@separate` line separates the problem along a dimension of the domain, named as in the
 # domain. Its range is always `1:n`, the numbers of the subproblems. The statements after it run
@@ -44,7 +44,7 @@ calls[], parent(reco)[1, 1, :, :]
 # the second `@separate` would build it once per subproblem, six times. Statements before the first
 # `@separate` run once, when the problem is built.
 #
-# ## Names in the data
+# ## Naming a dimension differently in the data
 #
 # When the dimension has another name in the measured data than in the image, `=>` gives both. The
 # problem separates along `z` of the image, and `slice` is only a label, shown when the problem is
@@ -58,7 +58,7 @@ separable = @separable begin
 end
 separable
 
-# ## Storage and helper functions
+# ## Using the storage type and helper functions
 #
 # `@storage` is the storage type of the context passed to `solve`, for building operators and data
 # on the right device. It is available after the first `@separate`. Helper functions receive
@@ -75,7 +75,7 @@ separable = @separable begin
 end
 separable
 
-# ## What the macros expand to
+# ## Expanding the macros
 #
 # `@separable` writes nested `Separable` with `do` blocks and nothing else. The first problem above
 # is

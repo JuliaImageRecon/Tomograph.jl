@@ -19,7 +19,7 @@ nothing #hide
 # The figures on these pages come from small plotting helpers such as `images_figure`, which are
 # defined in `docs/utils/` of the repository and loaded invisibly.
 #
-# ## The image
+# ## Sampling a phantom on a grid
 #
 # The slice has 128 × 128 pixels of 1 mm and is centered at the origin. A `GridGeometry` from
 # [Tomograms.jl](https://github.com/JuliaImageRecon/Tomograms.jl) describes this grid by its size,
@@ -36,7 +36,7 @@ images_figure(["phantom" => Tomogram(truth, grid)]; colorrange=(0, 0.4), px=300)
 # The gray scale runs from 0 to 0.4 to show the soft tissue, so the skull, at 1, is saturated. We
 # use the same scale for all images of this page.
 #
-# ## The scan
+# ## Simulating a CT scan
 #
 # The image holds the X-ray attenuation coefficient of each pixel. A CT scanner sends X-rays
 # through the slice and measures the intensity that arrives at the detector. The negative
@@ -61,7 +61,7 @@ sinogram_figure(b, angles) #hide
 # view, which is why the data of a CT scan are called a *sinogram*. The bright curves at the edges
 # come from the skull.
 #
-# ## The problem
+# ## Setting up the problem
 #
 # The unknown lies on an *image domain*: the grid plus a name for each of its dimensions.
 # `GridAxis(1)` is the first dimension of the grid, which we call `x`, and `GridAxis(2)` the second,
@@ -96,7 +96,7 @@ onepixel = zeros(Float32, n^2); onepixel[k] = 1
 
 # Next to that, `λ = 1` is a mild penalty.
 #
-# ## The solution
+# ## Solving it
 #
 # [`solve`](@ref Tomograph.solve) takes the problem and a *solver spec*, which names the solver and
 # its options, here 30 iterations of CGNR. It also needs two keywords. `ctx` is a [`Context`](@ref
@@ -115,7 +115,7 @@ images_figure(["phantom" => Tomogram(truth, grid), "reconstruction" => reco]; tr
 # little; a stronger penalty, a nonnegativity constraint or total variation do more
 # ([Choose Penalties and Constraints](@ref)).
 #
-# ## The result is a Tomogram
+# ## Working with the Tomogram
 #
 # `solve` returns a `Tomogram`, the array of values together with its grid:
 

@@ -26,7 +26,7 @@ term = DataTerm(A=A, AHA=normalOperator(A), b=vec(b))
 ctx = Context(Vector{Float32})
 nothing #hide
 
-# ## A penalty outside a region
+# ## Penalizing outside a region
 #
 # Suppose we know that the object lies inside a circle of 60 mm radius. Outside it, the image
 # should be zero, and inside it we don't want to bias the values. RegularizedLeastSquares'
@@ -44,7 +44,7 @@ images_figure(["phantom" => Tomogram(truth, grid), "no penalty" => nomask, "pena
 
 # The penalty removes the noise outside the circle and leaves the inside as it is.
 #
-# ## What Tomograph checks
+# ## Checking what the solver accepts
 #
 # Tomograph sorts a term of the backend into the penalties or the projections, so that it can check
 # how many terms the solver takes, and passes it to the solver of every subproblem. It doesn't check

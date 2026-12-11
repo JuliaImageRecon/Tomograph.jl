@@ -15,7 +15,7 @@ solveit(perframe) = solve(LinearInverseProblem(xdomain, perframe; penalties=[L2(
                           ctx=Context(Vector{Float64}), eltype=Float64)
 nothing #hide
 
-# ## One operator for all subproblems
+# ## Sharing one operator
 #
 # An operator built outside the `Separable` and captured by its function serves every subproblem:
 
@@ -26,7 +26,7 @@ solveit(Separable(:frame, 3) do f, ctx
 end)
 builds[]
 
-# ## One operator per subproblem
+# ## Building one operator per subproblem
 #
 # An operator built inside the function is built for every subproblem:
 
@@ -36,12 +36,12 @@ solveit(Separable(:frame, 3) do f, ctx
 end)
 builds[]
 
-# ## Shared at one level, separate at another
+# ## Sharing at one level only
 #
 # With nested subproblems, an operator built in an outer subproblem is shared by its inner ones; see
 # [Write Separable Problems with Macros](@ref).
 #
-# ## Operators with state
+# ## Copying operators with state
 #
 # Many operators keep buffers for their products, so two products with the same operator must not
 # run at the same time. With the default executor `Serial()` the subproblems run one after another,
@@ -53,7 +53,7 @@ builds[]
 # only the package that built an operator knows whether it is safe, and whether a copy or a lock is
 # cheaper. [Reconstruct in Parallel](@ref) shows both cases.
 #
-# ## One operator per task
+# ## Building one operator per task
 #
 # Between one operator for all and one per subproblem, an operator can also be built once per task.
 # A `TaskLocalValue` of [OhMyThreads.jl](https://github.com/JuliaFolds2/OhMyThreads.jl) builds its

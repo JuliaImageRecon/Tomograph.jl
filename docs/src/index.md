@@ -6,16 +6,19 @@ A *tomogram* is an image of the inside of an object, slice by slice or as a whol
 comes from the Greek *tomos*, a slice, and *gramma*, something written. The machine that makes
 one is a *tomograph*: a CT, MRI or MPI scanner. Strictly speaking, though, no scanner records a
 tomogram. It records X-ray intensities, radio signals or particle responses, and the tomogram has
-to be computed from them. This package does that computing step, which is why we borrowed the
-name of the machine.
+to be computed from them. This package does that computing step.
 
 The computation is almost always the same kind of problem. We look for the image `x` whose
 simulated measurement `A x` comes closest to the measured data `b`, with penalties that keep the
 image plausible. You give Tomograph the image grid with names for its dimensions (the *domain*),
 say along which dimensions the problem separates into independent *subproblems*, such as slices or
-time frames, and give the operator and data of each subproblem. Tomograph solves the subproblems with
-[RegularizedLeastSquares.jl](https://github.com/JuliaImageRecon/RegularizedLeastSquares.jl), one
-after another or in parallel, and returns the image together with its grid, as a `Tomogram` of
+time frames, and give the operator and data of each subproblem.
+
+You describe the problem once, and a solver backend solves it. Tomograph comes with a backend for
+[RegularizedLeastSquares.jl](https://github.com/JuliaImageRecon/RegularizedLeastSquares.jl), and
+other packages can add their own: a backend defines methods only for its own solver types, so it
+needs no type piracy. Tomograph runs the subproblems one after another or in parallel and returns
+the image together with its grid, as a `Tomogram` of
 [Tomograms.jl](https://github.com/JuliaImageRecon/Tomograms.jl).
 
 ```@example home
@@ -40,11 +43,11 @@ summary(image), norm(parent(image) - disc) / norm(disc)
   dimensions such as `x`, `y` and `z`, and possibly further dimensions such as `time`. An unknown
   with several parts, for example an image and a background, lies on a joint domain.
 - A separable problem splits into independent subproblems along dimensions such as slices or
-  frames. These nest like the loops of a reconstruction, and an operator built for an outer
-  subproblem is reused by all of its inner ones.
+  frames. Subproblems can nest, like the loops of a reconstruction. What you build for an outer
+  subproblem, such as the operator of a slice, can then be shared by all subproblems inside it.
 - Penalties, constraints and solvers have names in Tomograph, from `L2` and total variation to
   ADMM. Tomograph checks that the chosen solver accepts the problem and translates both for the
-  solver. Terms that need the shape of the image get it from the domain. See the
+  backend. Terms that need the shape of the image get it from the domain. See the
   [reference](reference/problems.md) for the full list.
 - An executor decides how the subproblems run: one after another, or in parallel on several threads.
 - For an image domain, the solution is written into a `Tomogram`.

@@ -20,7 +20,7 @@ grid = GridGeometry((n, n); center=(0, 0))
 truth = ComplexF64.(slice_phantom(grid))
 nothing #hide
 
-# ## A wavelet basis
+# ## Choosing a wavelet basis
 #
 # The wavelet transform `W` of LinearOperatorCollection.jl maps an image to its coefficients. It is
 # orthogonal, so `W'` maps coefficients back to an image. The basis functions are the images of
@@ -35,7 +35,7 @@ end
 images_figure(["coefficient ($i, $j)" => basisfunction(i, j) for (i, j) in ((6, 6), (12, 20), (40, 24), (90, 70))]; #hide
               colormap=:RdBu, symmetric=true, px=180) #hide
 
-# ## How sparse the phantom is
+# ## Measuring how sparse the phantom is
 #
 # The first panel shows the magnitudes of all coefficients of the phantom on a logarithmic scale,
 # and most of them are tiny. The second shows only the largest 10 %, with the others left white. The
@@ -60,7 +60,7 @@ relerror(approx, truth)
 
 # One coefficient in ten gives the image with an error of about 7 %.
 
-# ## Few samples
+# ## Sampling part of the Fourier space
 #
 # The measurement samples part of the Fourier space: densely in the center, where most of the
 # energy lies, and at random farther out. Random sampling matters. Regular gaps, as in
@@ -78,7 +78,7 @@ images_figure(["sampled Fourier points" => Float64.(pattern)]; px=230) #hide
 
 sum(pattern) / n^2   # the fraction of samples
 
-# ## Reconstruction
+# ## Reconstructing with an L1 penalty
 #
 # With an L2 penalty, the missing samples stay close to zero, and the image is blurred and noisy.
 # An L1 penalty on the wavelet coefficients favors images with few large coefficients among those

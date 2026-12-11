@@ -5,7 +5,7 @@
 # If no sample depends on both, and no penalty connects them, they are independent, and the
 # problem can be split.
 #
-# ## Separable problems
+# ## When a problem separates
 #
 # Tomograph splits a problem only where the modality says so. A dimension of the domain is
 # independent when the operator of the whole problem is block-diagonal along it: sorted by that
@@ -24,7 +24,7 @@
 # problem separates along dimensions of the domain with the right lengths, and that every penalty
 # and constraint can be applied to each subproblem on its own.
 #
-# ## Coupled values
+# ## When values are coupled
 #
 # Coupled values stay in one subproblem. In MRI with a receive array, all coils measure the same
 # image, so the coil is a dimension of the data, and one operator maps the image to the data of all
@@ -32,7 +32,7 @@
 # [`Nuclear`](@ref Tomograph.Nuclear), also stay together: the time dimension stays in the domain of
 # the subproblem, and the operator takes all frames.
 #
-# ## The order of the values
+# ## How values are ordered
 #
 # A solver sees a flat vector. Tomograph orders a subproblem's values as the domain stores them in
 # memory, without the dimensions the problem separates along. For a domain `(x, y, time)` separable

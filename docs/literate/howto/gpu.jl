@@ -13,7 +13,7 @@ using Tomograph, Tomograms, CTOperators, LinearOperatorCollection
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
 
-# ## Choose the array type
+# ## Choosing the array type
 #
 # ```julia
 # using CUDA
@@ -24,7 +24,7 @@ nothing #hide
 
 # AMD GPUs use `ROCArray` of AMDGPU.jl, Apple GPUs `MtlArray` of Metal.jl (without `Float64`).
 #
-# ## Build operators and data on the device
+# ## Building operators and data on the device
 #
 # We use a stack of slices as in [Reconstruct a Stack of Slices](@ref). The context holds the
 # vector type of the device. A function reads it with `storage(ctx)` and builds its operator
@@ -46,7 +46,7 @@ xdomain = ImageDomain(volume; axes=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3))
 problem = LinearInverseProblem(xdomain, perslice; penalties=[L2(1.0)])
 nothing #hide
 
-# ## Solve
+# ## Solving on the device
 #
 # The context is passed to every call of the function. The solver then computes with the arrays it
 # built:

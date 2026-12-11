@@ -13,7 +13,7 @@ include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
 nothing #hide
 
-# ## The frames
+# ## Simulating the frames
 #
 # Twelve frames, one per second, of a slice of 64 × 64 pixels of 2 mm. `dynamic_phantom(g, t)`, a
 # helper of these docs (in `docs/utils/data.jl`), gives the Shepp-Logan phantom with the lesion at
@@ -25,7 +25,7 @@ times = collect(0.0:1.0:nt-1)
 frames = [dynamic_phantom(GridGeometry((n, n); center=(0, 0)), t) for t in times]
 images_figure(["t = $(Int(times[t])) s" => frames[t] for t in 1:3:nt]; colorrange=(0, 0.8), px=180) #hide
 
-# ## The measurement
+# ## Measuring each frame
 #
 # Each frame is measured along 24 radial lines (*spokes*) through the Fourier space of the image,
 # as in radial MRI. Each spoke is rotated by the golden angle from the previous one, also from one
@@ -47,7 +47,7 @@ length(data[1])
 # That is 3072 samples for 4096 pixels per frame. A fully sampled radial scan of 64 × 64 pixels
 # would need about 100 spokes, so each frame is undersampled four times.
 #
-# ## The loop
+# ## Writing the loop by hand
 #
 # A modality package today writes a loop, with one operator and one solver per frame:
 
@@ -59,7 +59,7 @@ for t in 1:nt
   result[:, :, t] = reshape(solve!(solver, data[t]), n, n)
 end
 
-# ## The same as a separable problem
+# ## Separating along time
 #
 # The domain of the unknown gets a time axis with the times of the frames. `Separable` separates
 # the problem along it, and its function builds what the body of the loop built:
@@ -94,7 +94,7 @@ fig #hide
 
 Tomograms.axis(reco, :time)
 
-# ## The same with a macro
+# ## Writing it with a macro
 #
 # [`@problem`](@ref Tomograph.@problem) reads like the loop. The line `@separate time in 1:nt`
 # separates the problem along the dimension `time` of `xdomain`, so the name must match the domain.

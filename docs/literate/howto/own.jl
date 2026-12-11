@@ -11,7 +11,7 @@ include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
 nothing #hide
 
-# ## The operator
+# ## Writing the operator
 #
 # The measurement sums the image along `x` in windows of `w` pixels: every measured value is the
 # sum of `w` neighboring pixels of one row. The type stores the image size and the window. Its
@@ -59,7 +59,7 @@ A = WindowSum(64, 5)
 x, y = rand(64^2), rand(nout(A))
 dot(A * x, y) ≈ dot(x, A' * y)
 
-# ## The type directly
+# ## Passing the type directly
 #
 # The solver also needs the normal operator `A'A`. `normalOperator` of LinearOperatorCollection.jl
 # builds it from `A` and `A'`, and needs to know which vector type to allocate for its buffer,
@@ -76,7 +76,7 @@ problem = LinearInverseProblem(xdomain, DataTerm(A=A, AHA=normalOperator(A), b=A
 onedirection = solve(problem, CGNRSpec(; iterations=100); ctx, eltype=Float64)
 nothing #hide
 
-# ## As a linear operator
+# ## Wrapping it as a linear operator
 #
 # Sums in one direction can't tell where in a window the signal lies. Sums along `x` and along
 # `y` together can. The second direction sums the transposed image, and both are stacked into one

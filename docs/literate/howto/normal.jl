@@ -30,7 +30,7 @@ length(b), n^2
 
 # The data have more than eight times as many values as the image.
 #
-# ## Back projection and normal operator
+# ## Building the normal equations
 #
 # Give `AHA` and `AHb` instead of `A` and `b`. `normalOperator` of LinearOperatorCollection.jl
 # builds the normal operator of the projector, and `A'b` is computed once:
@@ -46,7 +46,7 @@ full = solve(LinearInverseProblem(xdomain, DataTerm(A=A, AHA=AHA, b=b); penaltie
                        CGNRSpec(; iterations=30); ctx, eltype=Float32)
 images_figure(["from A and b" => full, "from A'A and A'b" => normal]; truth=Tomogram(truth, grid)) #hide
 
-# ## Solvers that need the rows
+# ## Keeping the rows for Kaczmarz
 #
 # Kaczmarz's method works row by row on `A` and `b`, so it can't run on the normal equations. The
 # backend throws an error when the subproblem is set up:

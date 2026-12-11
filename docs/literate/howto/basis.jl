@@ -15,7 +15,7 @@ using Random
 Random.seed!(6)
 nothing #hide
 
-# ## A smooth system matrix
+# ## Simulating a smooth system matrix
 #
 # Every one of the 3000 measurements weights the 48 × 48 pixels with a smooth bump at its own
 # position and width. The rows of the system matrix `S` are these weights.
@@ -32,7 +32,7 @@ S = permutedims(reduce(hcat, bump((rand(2) .- 0.5) .* n..., 0.7 + rand()) for _ 
 b = S * vec(truth)
 size(S)
 
-# ## The rows in a wavelet basis
+# ## Transforming the rows into a wavelet basis
 #
 # `W` is the orthogonal wavelet transform, and its adjoint `W'` maps coefficients to an image, so
 # the basis is `B = W'`. We build it as a dense matrix to keep the example short; a real package
@@ -65,7 +65,7 @@ images_figure(["row $i of S B, log10 (all)" => log10.(abs.(reshape(SB[i, :], n, 
 
 nnz(sparseSB) / length(SB)   # the fraction of entries kept
 
-# ## The problem in the basis
+# ## Solving for the coefficients
 #
 # The data term takes the sparse matrix as its operator, which works on coefficients, and the
 # basis that turns them into the image. For comparison, we also solve on pixels with the dense `S`:

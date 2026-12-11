@@ -22,7 +22,7 @@ function reconstruct(A, b)
 end
 nothing #hide
 
-# ## The projector of a modality package
+# ## Using the projector of a modality package
 #
 # The projector of [CTOperators.jl](https://github.com/JuliaImageRecon/CTOperators.jl) is passed as
 # it is. Its data are a 3D array (detector cells, rows, views), which the data term takes as a
@@ -33,7 +33,7 @@ b = vec(P * truth)
 fromprojector = reconstruct(P, b)
 size(P)
 
-# ## A matrix
+# ## Using a matrix
 #
 # The same operator as a dense matrix, one column per pixel, and as a sparse matrix that stores
 # only its nonzero entries:
@@ -43,7 +43,7 @@ S = sparse(M)
 frommatrix, fromsparse = reconstruct(M, b), reconstruct(S, b)
 nnz(S) / length(S)
 
-# ## An operator from functions
+# ## Building an operator from functions
 #
 # An operator of LinearOperators.jl is defined by its size and the functions that apply it and its
 # adjoint. This is how to wrap the operator of a package that has no matrix and no
@@ -56,7 +56,7 @@ L = LinearOperator(Float32, size(P)..., false, false,
 fromfunctions = reconstruct(L, b)
 nothing #hide
 
-# ## Compositions
+# ## Composing operators
 #
 # Operators can be combined. A detector that blurs its signal is the projector followed by a blur
 # of every view. Here `B` is a sparse matrix and `L` the operator from functions, so `B * L` is a

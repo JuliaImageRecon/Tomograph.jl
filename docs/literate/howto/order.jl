@@ -9,7 +9,7 @@
 
 using Tomograph, Tomograms, LinearOperators
 
-# ## An operator in another order
+# ## Finding an operator in another order
 #
 # Two frames of 4 × 3 pixels, observed by an operator that takes the values with the frame index
 # fastest: `[x₁ at frame 1, x₁ at frame 2, x₂ at frame 1, …]`. The domain lists `x`, `y`, `frame`;
@@ -24,7 +24,7 @@ solveit(xdomain, A) = solve(LinearInverseProblem(xdomain, DataTerm(A=A, b=b)),
                                       CGNRSpec(; iterations=50); ctx, eltype=Float64)
 nothing #hide
 
-# ## Name the dimensions in the operator's order
+# ## Naming the dimensions in the operator's order
 #
 # The order of the dimensions of an `ImageDomain` is its memory order. With `frame` first, the
 # domain matches the operator, and the result is stored with the frame fastest, in the same order as
@@ -34,7 +34,7 @@ framefirst = ImageDomain(grid; axes=(frame=1:2, x=GridAxis(1), y=GridAxis(2)))
 reco = solveit(framefirst, A)
 Tomograms.dims(reco), isapprox(parent(reco), truth; rtol=1e-4)
 
-# ## Permute in front of the operator
+# ## Permuting in front of the operator
 #
 # To keep the domain in the order the rest of the package uses, put a permutation in front of the
 # operator: `A P`, where `P` reorders the domain's values into the operator's order. The result is

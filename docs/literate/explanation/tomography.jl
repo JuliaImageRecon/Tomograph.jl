@@ -30,7 +30,7 @@ fig #hide
 # measurement. The measurement of a CT scan is called a *sinogram*, because a point of the object
 # traces a sine curve through it.
 #
-# ## Linear inverse problems
+# ## Reconstruction as a linear problem
 #
 # For most modalities, the measurement depends linearly on the image. In CT, this holds after a
 # logarithm: the measured intensity falls exponentially with the attenuation along the ray, so

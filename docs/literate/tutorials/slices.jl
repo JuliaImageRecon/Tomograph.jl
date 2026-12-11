@@ -13,7 +13,7 @@ using Random
 Random.seed!(2)
 nothing #hide
 
-# ## The volume and its scan
+# ## Simulating the volume and its scan
 #
 # The volume has 128 × 128 pixels of 1 mm in four slices 4 mm apart. `volume_phantom` is a helper
 # of these docs (in `docs/utils/data.jl`) that samples the 3D Shepp-Logan phantom of
@@ -35,7 +35,7 @@ end
 data = [scan_slice(A, z) for z in 1:nz]
 images_figure(["z = $(axiscoords(volume, 3)[z]) mm" => truth[:, :, z] for z in 1:nz]; colorrange=(0, 0.4), px=200) #hide
 
-# ## Separable along z
+# ## Separating along z
 #
 # The domain of the unknown is the 3D grid, with its dimensions named `x`, `y` and `z`.
 # [`Separable`](@ref Tomograph.Separable) separates the problem along `z`. The function gives the
@@ -71,7 +71,7 @@ axiscoords(geometry(reco), 3)
 # operator keeps a buffer, so subproblems that run in parallel need one each; [Reconstruct in
 # Parallel](@ref) shows how.
 #
-# ## An operator per subproblem
+# ## Building an operator per slice
 #
 # If the scan differs from slice to slice, each subproblem builds its own operator. Here every
 # second slice is scanned with half the views. The operator is built inside the function, once per
@@ -88,7 +88,7 @@ images_figure(["slice $z, $(length(views(z))) views" => parent(reco)[:, :, z] fo
 
 # The slices with 90 views are noisier and show faint streaks.
 #
-# ## The whole stack as one operator
+# ## Solving the stack as one problem
 #
 # Separating is optional. CTOperators can also project the whole volume at once: a detector with
 # four rows 4 mm apart sees one slice per row, because parallel rays stay within their slice. With

@@ -18,7 +18,7 @@ diagram([(0.2, 2.5, 2.8, 1.2, "modality package\ndata, operators,\npre- and post
         [((3.0, 3.1), (3.6, 3.1)), ((6.4, 3.1), (7.0, 3.1)), ((6.4, 2.6), (7.0, 1.5)), #hide
          ((5.0, 2.5), (5.0, 1.5)), ((1.6, 2.5), (3.6, 1.0))]; size=(760, 300)) #hide
 
-# ## The modality
+# ## What a modality provides
 #
 # A modality package reads the measured data and knows what they mean. It builds the operators,
 # which may be anything from a matrix read from disk to a GPU kernel. It decides the
@@ -27,7 +27,7 @@ diagram([(0.2, 2.5, 2.8, 1.2, "modality package\ndata, operators,\npre- and post
 # the real part, scaling to physical units, or combining images. All of this is specific to the
 # modality, so none of it is in Tomograph.
 #
-# ## The problem
+# ## What a problem describes
 #
 # Tomograph knows the structure of a reconstruction: the domain of the unknown, how the problem
 # separates into subproblems, the data term of each subproblem, and the penalties and constraints.
@@ -36,7 +36,7 @@ diagram([(0.2, 2.5, 2.8, 1.2, "modality package\ndata, operators,\npre- and post
 # subproblem, and writes each solution into the right place of the result. The code is in
 # `src/problems/` and `src/separable/`.
 #
-# ## The backend
+# ## How a backend solves it
 #
 # A solver backend runs the iterations. Tomograph translates its problems into the backend's
 # terms: penalties into regularization terms, a penalty on a part of the unknown into a masked
@@ -50,7 +50,7 @@ diagram([(0.2, 2.5, 2.8, 1.2, "modality package\ndata, operators,\npre- and post
 # subproblem into a solver, and refuses data terms that lack what the solver needs, such as a
 # matrix for Kaczmarz. `solve!` runs the solver. [Extending](@ref) lists them.
 #
-# ## The executor
+# ## How an executor runs subproblems
 #
 # The subproblems along a dimension can run in any order and at the same time. Whether they should,
 # and where, depends on the machine and on the operators: a GPU per task, a pool of threads, or one

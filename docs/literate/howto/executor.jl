@@ -39,7 +39,7 @@ nothing #hide
 # The interface functions are declared public but not exported. Import them to add methods, as
 # below.
 #
-# ## A test problem
+# ## Setting up a test problem
 #
 # Twelve frames with a trivial operator, and a function that records the storage type of
 # the context it was built for. The `yield()` lets other tasks run, so that the workers take turns
@@ -58,7 +58,7 @@ problem = LinearInverseProblem(xdomain, perframe; penalties=[L2(1e-9)])
 spec = CGNRSpec(; iterations=5)
 nothing #hide
 
-# ## An executor with workers: one per device
+# ## Giving each device a worker
 #
 # The common case is a pool of workers that differ in where they compute. On a machine with
 # several GPUs, each worker gets a device and a context with the device's array type, and
@@ -108,7 +108,7 @@ sort!(collect(built))
 
 parent(reco)[1, 1, :]
 
-# ## An executor that runs the subproblems itself: a progress report
+# ## Reporting progress
 #
 # An executor that doesn't use the pool implements `foreachsubproblem` directly. This one runs the
 # subproblems in order in the calling task, as `Serial()` does, and reports each finished
@@ -133,7 +133,7 @@ problem = LinearInverseProblem(ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis
 solve(problem, spec; ctx=Context(Vector{Float64}), eltype=Float64, executor=Report(:frame));
 nothing #hide
 
-# ## Rules for an executor
+# ## What every executor must do
 #
 # * Call `f` exactly once per subproblem number, in any order and on any task.
 # * Return only when all subproblems are done, and throw if one failed. After a failure, start no

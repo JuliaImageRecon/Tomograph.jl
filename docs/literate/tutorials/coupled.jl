@@ -9,7 +9,7 @@ include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
 nothing #hide
 
-# ## The coils
+# ## Simulating coil sensitivities
 #
 # Four coils sit around a slice of 64 × 64 pixels of 1 mm. Each coil sees the part of the object
 # near it best. Its sensitivity is a smooth complex map with its own phase; the figure shows its
@@ -22,7 +22,7 @@ truth = ComplexF64.(slice_phantom(grid))
 sensitivities = coil_sensitivities(grid, nc)
 images_figure(["coil $c" => Tomogram(sensitivities[c], grid) for c in 1:nc]; px=180) #hide
 
-# ## The measurement
+# ## Measuring through the coils
 #
 # Every coil measures the Fourier transform of the image times its sensitivity. To shorten the
 # scan, only every second line of the Fourier space is measured, plus the lines in the center. The
@@ -38,7 +38,7 @@ sum(sampled) / n^2
 
 # A little more than half of the lines are measured.
 
-# ## The coils as independent subproblems
+# ## Reconstructing each coil separately
 #
 # Reconstructed one at a time, each coil gives its own image, the object times the coil's
 # sensitivity. The domain of the unknown has a coil dimension, and the problem separates along it.
@@ -61,7 +61,7 @@ images_figure(["coil image $c" => Tomogram(abs.(parent(coilimages)[:, :, c]), gr
 # field of view lies on top of it. Solving every coil on its own can't bring the missing lines
 # back.
 #
-# ## The coils as one problem
+# ## Reconstructing all coils together
 #
 # All coils see the same image. Solved together, the unknown is that one image, and the operator
 # stacks the operators of the coils. Two pixels that fold onto each other are weighted differently

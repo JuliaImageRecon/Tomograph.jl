@@ -10,7 +10,7 @@ using Tomograph, Tomograms, CTOperators, LinearAlgebra
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
 
-# ## The scan with offsets
+# ## Simulating a scan with offsets
 #
 # We scan a 32 × 32 slice from 60 views, and every view has its own offset. We turn the projector
 # into a matrix, because Kaczmarz's method below works on its rows.
@@ -24,7 +24,7 @@ offsets = 0.5 .* sin.(range(0, 3pi, nviews))
 b = M * vec(truth) .+ repeat(offsets; inner=nu)
 nothing #hide
 
-# ## The domain of the offsets
+# ## Giving the offsets a domain
 #
 # The offsets have no grid, since they belong to the views of the scan. The modality defines a
 # domain for them, a subtype of `Tomograms.AbstractDomain` with the names and sizes of its
@@ -36,7 +36,7 @@ end
 Tomograms.dims(::ViewDomain) = (:view,)
 Base.size(d::ViewDomain) = (d.nviews,)
 
-# ## The joint problem
+# ## Solving for image and offsets together
 #
 # The operator maps both parts to the data: the projection of the image plus the offset of each
 # view on all of its detector cells. Its columns follow the parts, the image first:

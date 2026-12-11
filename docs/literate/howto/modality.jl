@@ -17,7 +17,7 @@ using Tomograph, Tomograms, CTOperators, LinearOperatorCollection
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "figures.jl")) #hide
 
-# ## The package
+# ## Writing the package
 #
 # The acquisition holds what the scanner recorded: the view angles and the detector of a
 # parallel-beam scan, the heights of the slices, and one sinogram per slice.
@@ -76,7 +76,7 @@ end
 end # module
 nothing #hide
 
-# ## Using it
+# ## Reconstructing with it
 #
 # We simulate an acquisition of three slices. A user of the package sees only its own vocabulary:
 # an acquisition and reconstruction parameters. The attenuation of water in this phantom is 0.2
@@ -99,7 +99,7 @@ images_figure(["z = $(Tomograms.axiscoords(geometry(reco), 3)[z]) mm" => reco[z=
 # The reconstruction grid (96 pixels of 1.33 mm) differs from that of the simulation. The
 # `Tomogram` carries its own grid, so the slices are drawn at the right size and height.
 #
-# ## The checklist
+# ## Checking the connection
 #
 # **Domains.** Build the domain of the unknown from the acquisition and the reconstruction
 # parameters: a `GridGeometry` in millimeters, and dimensions named as the package calls them. If

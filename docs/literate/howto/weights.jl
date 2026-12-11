@@ -21,7 +21,7 @@ using Random
 Random.seed!(9)
 nothing #hide
 
-# ## A scan with noisy views
+# ## Simulating noisy views
 #
 # A slice is scanned from 90 directions, but every second view is five times as noisy as the
 # others:
@@ -35,7 +35,7 @@ noise = [isodd(view) ? 0.005f0 : 0.025f0 for u in 1:192, v in 1:1, view in 1:90]
 b .+= noise .* randn(Float32, size(b))
 nothing #hide
 
-# ## The weighted operator and data
+# ## Weighting the operator and data
 #
 # With weights `w`, the data term is `‖W A x − W b‖²` for the diagonal matrix `W` of the weights.
 # The weighted operator is the product `W A`, and the weighted data is `w .* b`. For noise of
@@ -52,7 +52,7 @@ nothing #hide
 # of the operator, so for it the package builds the weighted matrix itself, for example
 # `Diagonal(w) * M` for a system matrix `M`.
 #
-# ## Solve
+# ## Comparing with and without weights
 #
 # The problem is set up as without weights. The weights make `A' W² A` smaller than `A'A`, so the
 # same `λ` is a somewhat stronger penalty in the weighted problem. Because the quiet views keep
