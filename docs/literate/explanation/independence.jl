@@ -10,7 +10,15 @@
 # Tomograph splits a problem only where the modality says so. A dimension of the domain is
 # independent when the operator of the whole problem is block-diagonal along it: sorted by that
 # dimension, the data and the unknown fall into groups, and each group of data depends only on its
-# own group of the unknown. If the penalties and constraints also act on each group separately, the
+# own group of the unknown:
+#
+# ```math
+# \begin{pmatrix} A_1 & & \\ & \ddots & \\ & & A_n \end{pmatrix}
+# \begin{pmatrix} x_1 \\ \vdots \\ x_n \end{pmatrix}
+# = \begin{pmatrix} b_1 \\ \vdots \\ b_n \end{pmatrix}
+# ```
+#
+# If the penalties and constraints also act on each group separately, the
 # objective is a sum of one term per group: the problem is *separable* along that dimension, and
 # each group is a *subproblem* with its own data and operator. Slices of a slice-by-slice scan with
 # parallel or fan beams are independent, and so are frames of a dynamic scan that is reconstructed
@@ -28,9 +36,17 @@
 #
 # Coupled values stay in one subproblem. In MRI with a receive array, all coils measure the same
 # image, so the coil is a dimension of the data, and one operator maps the image to the data of all
-# coils ([Reconstruct Coupled Values](@ref)). Frames that a penalty along time connects, such as
-# [`Nuclear`](@ref Tomograph.Nuclear), also stay together: the time dimension stays in the domain of
-# the subproblem, and the operator takes all frames.
+# coils ([Reconstruct Coupled Values](@ref)). Its blocks are stacked, one row of blocks per coil,
+# all acting on the same image:
+#
+# ```math
+# \begin{pmatrix} A_1 \\ \vdots \\ A_n \end{pmatrix} x
+# = \begin{pmatrix} b_1 \\ \vdots \\ b_n \end{pmatrix}
+# ```
+#
+# Frames that a penalty along time connects, such as [`Nuclear`](@ref Tomograph.Nuclear), also stay
+# together: the time dimension stays in the domain of the subproblem, and the operator takes all
+# frames.
 #
 # ## How values are ordered
 #
@@ -47,5 +63,11 @@
 #
 # An unknown can have parts on different domains, such as an image and a background. A joint domain
 # lists them. A subproblem's vector holds the values of the parts one after the other, each in its
-# own order, and the operator's columns follow ([Reconstruct Unknowns of Several Parts](@ref)). A
-# dimension the problem separates along must exist in every part.
+# own order, and the operator's columns follow ([Reconstruct Unknowns of Several Parts](@ref)): its
+# blocks sit side by side, one column of blocks per part.
+#
+# ```math
+# \begin{pmatrix} A_1 & A_2 \end{pmatrix} \begin{pmatrix} x_1 \\ x_2 \end{pmatrix} = b
+# ```
+#
+# A dimension the problem separates along must exist in every part.

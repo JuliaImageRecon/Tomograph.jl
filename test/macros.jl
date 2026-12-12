@@ -1,6 +1,6 @@
 @testsnippet Slices begin
   using Tomograms
-  using Tomograph: Context, Separable, DataTerm, LinearInverseProblem, L2, CGNRSpec, @separable, @problem,
+  using Tomograph: Context, Separable, DataTerm, TomographicProblem, L2, CGNRSpec, @separable, @problem,
                    @storage, @context, separabledims
   g = GridGeometry((4, 3, 2))
   xdom = ImageDomain(g; axes=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3), repetition=1:3))
@@ -27,7 +27,7 @@ end
   end
   @test b isa Separable && separabledims(b, ctx) == (z=2, repetition=3)
   calls[] = 0
-  prob = LinearInverseProblem(xdom, b)
+  prob = TomographicProblem(xdom, b)
   @test calls[] == 0                       # building the problem calls none of its functions
   img = Tomograph.solve(prob, CGNRSpec(); ctx, eltype=Float64)
   @test calls[] == 2                       # once per slice, not per (slice, repetition)
@@ -50,7 +50,7 @@ end
     @separate repetition in 1:3
     DataTerm(A=operator(z, @context), b=S(data[:, z, repetition]))
   end
-  @test Tomograph.solve(LinearInverseProblem(xdom, b), CGNRSpec(); ctx, eltype=Float64) isa Tomogram
+  @test Tomograph.solve(TomographicProblem(xdom, b), CGNRSpec(); ctx, eltype=Float64) isa Tomogram
   @test expanderror(:(@separable begin
     S = @storage
     @separate z in 1:2
@@ -72,7 +72,7 @@ end
     @separate repetition in 1:3
     DataTerm(A=Az, b=data[:, z, repetition])
   end
-  @test prob isa LinearInverseProblem && length(prob.penalties) == 1
+  @test prob isa TomographicProblem && length(prob.penalties) == 1
 end
 
 @testitem "@separable: errors" tags = [:macros] setup = [Slices] begin

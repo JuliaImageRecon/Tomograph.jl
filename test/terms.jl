@@ -1,6 +1,6 @@
 @testsnippet Shaped begin
   using Tomograms, RegularizedLeastSquares, Random
-  using Tomograph: Context, Separable, DataTerm, LinearInverseProblem, JointDomain, OnPart, Transformed, L1, L2, TV,
+  using Tomograph: Context, Separable, DataTerm, TomographicProblem, JointDomain, OnPart, Transformed, L1, L2, TV,
                    L21, Nuclear, LLR, PlugAndPlay, Projection, FISTASpec, ADMMSpec, KaczmarzSpec
   ctx = Context(Vector{Float64})
   # a subproblem's unknown of 6 x 5 x 4 (x, y, time); an identity operator, so that the solvers only denoise
@@ -12,7 +12,7 @@
   function compare(term, reg; spec=FISTASpec(; iterations=10), xdomain=xdom, subproblems=DataTerm(A=A, b=b),
                    solver=FISTA(A; reg, iterations=10), data=b)
     Random.seed!(5)
-    x = vec(parent(Tomograph.solve(LinearInverseProblem(xdomain, subproblems; penalties=[term]), spec; ctx,
+    x = vec(parent(Tomograph.solve(TomographicProblem(xdomain, subproblems; penalties=[term]), spec; ctx,
                                    eltype=Float64)))
     Random.seed!(5)
     isapprox(x, solve!(solver, data); rtol=1e-8)
@@ -41,12 +41,12 @@ end
   subproblems = Separable(:time, nt) do t, c
     DataTerm(A=Ab, b=b[(t-1)*m+1:t*m])
   end
-  img = Tomograph.solve(LinearInverseProblem(xdom, subproblems; penalties=[TV(1e-2)]), FISTASpec(; iterations=10);
+  img = Tomograph.solve(TomographicProblem(xdom, subproblems; penalties=[TV(1e-2)]), FISTASpec(; iterations=10);
                         ctx, eltype=Float64)
   x = solve!(FISTA(Ab; reg=TVRegularization(1e-2; shape=(nx, ny), dims=[1, 2]), iterations=10), b[2m+1:3m])
   @test vec(parent(img)[:, :, 3]) ≈ x
   # time is no dimension of a subproblem's unknown any more
-  @test_throws "time is not a dimension" Tomograph.solve(LinearInverseProblem(xdom, subproblems;
+  @test_throws "time is not a dimension" Tomograph.solve(TomographicProblem(xdom, subproblems;
                                                          penalties=[TV(1e-2; dims=:time)]), FISTASpec(); ctx)
 end
 
@@ -65,7 +65,7 @@ end
                 solver=FISTA(G; reg=MaskedRegularization(TVRegularization(1e-2; shape=(nx, ny, nt), dims=[1, 2]), mask),
                              iterations=10), data=u)
   solveit(q; xdomain=xdom, term=DataTerm(A=A, b=b), spec=FISTASpec()) =
-    Tomograph.solve(LinearInverseProblem(xdomain, term; penalties=[q]), spec; ctx, eltype=Float64)
+    Tomograph.solve(TomographicProblem(xdomain, term; penalties=[q]), spec; ctx, eltype=Float64)
   @test_throws "restrict it to one part with OnPart" solveit(TV(1.0); xdomain=joint, term=DataTerm(A=G, b=u))
   @test_throws "must be the last dimensions" solveit(Nuclear(1.0; dims=:x))
   @test_throws "must be the first dimensions" solveit(LLR(1.0; block=(y=2,)))
@@ -78,7 +78,7 @@ end
 @testitem "Shaped terms: a projection by a function" tags = [:terms] setup = [Shaped] begin
   using Tomograph: PositiveProjection
   clamp01(x) = clamp.(x, 0, 1)
-  p = LinearInverseProblem(xdom, DataTerm(A=A, b=3 .* b); constraints=[Projection(clamp01)])
+  p = TomographicProblem(xdom, DataTerm(A=A, b=3 .* b); constraints=[Projection(clamp01)])
   @test all(v -> 0 <= v <= 1, parent(Tomograph.solve(p, FISTASpec(; iterations=5); ctx, eltype=Float64)))
 end
 

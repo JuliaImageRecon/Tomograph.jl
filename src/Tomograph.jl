@@ -25,7 +25,7 @@ include("problems/problems.jl")
 include("execution/execution.jl")
 
 # what users and modality packages use
-export solve, LinearInverseProblem, DataTerm, JointDomain, Separable, Context, storage
+export solve, TomographicProblem, DataTerm, JointDomain, Separable, Context, storage
 export @problem, @separable, @separate, @storage, @context
 export L2, L1, TV, L21, Nuclear, LLR, PlugAndPlay, Transformed, OnPart, RealProjection, PositiveProjection, Projection
 export CGNRSpec, KaczmarzSpec, FISTASpec, OptISTASpec, POGMSpec, ADMMSpec, SplitBregmanSpec, DirectSolverSpec,
@@ -33,7 +33,7 @@ export CGNRSpec, KaczmarzSpec, FISTASpec, OptISTASpec, POGMSpec, ADMMSpec, Split
 export Serial, Threaded
 # what backends, executors and new penalties use
 public AbstractInverseProblem, AbstractLinearSolverSpec, Subproblem, AbstractPenalty, check, init, solve!,
-       isbackendterm, allocate, RegLSSpec
+       isbackendterm, allocate, RegLSSpec, solverspec
 public AbstractExecutor, Worker, paralleldims, foreachsubproblem, workers, withworker
 
 end

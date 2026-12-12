@@ -61,9 +61,9 @@ nothing #hide
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
 ctx = Context(Vector{Float32})
 plain = DataTerm(A=A, AHA=normalOperator(A), b=vec(b))
-unweighted = solve(LinearInverseProblem(xdomain, plain; penalties=[L2(5.0)]),
+unweighted = solve(TomographicProblem(xdomain, plain; penalties=[L2(5.0)]),
                              CGNRSpec(; iterations=30); ctx, eltype=Float32)
-withweights = solve(LinearInverseProblem(xdomain, weighted; penalties=[L2(5.0)]),
+withweights = solve(TomographicProblem(xdomain, weighted; penalties=[L2(5.0)]),
                               CGNRSpec(; iterations=30); ctx, eltype=Float32)
 images_figure(["phantom" => Tomogram(truth, grid), "unweighted" => unweighted, "weighted" => withweights]; #hide
               truth=Tomogram(truth, grid), colorrange=(0, 0.4)) #hide

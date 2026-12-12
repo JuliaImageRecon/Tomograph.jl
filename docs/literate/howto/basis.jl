@@ -72,9 +72,9 @@ nnz(sparseSB) / length(SB)   # the fraction of entries kept
 
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
 ctx = Context(Vector{Float64})
-inbasis = LinearInverseProblem(xdomain, DataTerm(A=sparseSB, b=b, basis=B); penalties=[L2(1e-5)])
+inbasis = TomographicProblem(xdomain, DataTerm(A=sparseSB, b=b, basis=B); penalties=[L2(1e-5)])
 compressed = solve(inbasis, CGNRSpec(; iterations=100); ctx, eltype=Float64)
-onpixels = solve(LinearInverseProblem(xdomain, DataTerm(A=S, b=b); penalties=[L2(1e-5)]),
+onpixels = solve(TomographicProblem(xdomain, DataTerm(A=S, b=b); penalties=[L2(1e-5)]),
                            CGNRSpec(; iterations=100); ctx, eltype=Float64)
 images_figure(["phantom" => Tomogram(truth, grid), "on pixels, dense S" => onpixels, #hide
                "in the basis, 5 % of S B" => compressed]; truth=Tomogram(truth, grid), #hide

@@ -50,7 +50,7 @@ percoil = Separable(:coil, nc) do c, ctx
   DataTerm(A=S * F, b=data[c])
 end
 ctx = Context(Vector{ComplexF64})
-separate = LinearInverseProblem(coildomain, percoil; penalties=[L2(1e-3)])
+separate = TomographicProblem(coildomain, percoil; penalties=[L2(1e-3)])
 coilimages = solve(separate, CGNRSpec(; iterations=20); ctx)
 rss(images) = sqrt.(dropdims(sum(abs2, images; dims=3); dims=3))
 combined = rss(parent(coilimages)) ./ rss(cat(sensitivities...; dims=3))
@@ -64,13 +64,21 @@ images_figure(["coil image $c" => Tomogram(abs.(parent(coilimages)[:, :, c]), gr
 # ## Reconstructing all coils together
 #
 # All coils see the same image. Solved together, the unknown is that one image, and the operator
-# stacks the operators of the coils. Two pixels that fold onto each other are weighted differently
-# by each coil, so with four coils their values can be told apart. This is the idea of SENSE. The
-# problem has one data term and doesn't separate:
+# stacks the operators of the coils on top of each other:
+#
+# ```math
+# \begin{pmatrix} A_1 \\ \vdots \\ A_{n_c} \end{pmatrix} x
+# = \begin{pmatrix} b_1 \\ \vdots \\ b_{n_c} \end{pmatrix}
+# ```
+#
+# Separated along the coils, as above, each row of blocks had an image of its own; here all rows
+# share `x`. Two pixels that fold onto each other are weighted differently by each coil, so with
+# four coils their values can be told apart. This is the idea of SENSE. The problem has one data
+# term and doesn't separate:
 
 E = vcat([coil(c) for c in 1:nc]...)
 imagedomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
-problem = LinearInverseProblem(imagedomain, DataTerm(A=E, AHA=normalOperator(E), b=vcat(data...));
+problem = TomographicProblem(imagedomain, DataTerm(A=E, AHA=normalOperator(E), b=vcat(data...));
                                penalties=[L2(1e-3)])
 reco = solve(problem, CGNRSpec(; iterations=20); ctx)
 images_figure(["phantom" => Tomogram(truth, grid), "coils one by one" => Tomogram(combined, grid), #hide

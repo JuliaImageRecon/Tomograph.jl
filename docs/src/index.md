@@ -29,7 +29,7 @@ grid = GridGeometry((32, 32); spacing=(2.0, 2.0), center=(0, 0))
 disc = [hypot(i - 16.5, j - 16.5) < 10 ? 1.0 : 0.0 for i in 1:32, j in 1:32]
 A = randn(1200, 32 * 32)
 domain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
-problem = LinearInverseProblem(domain, DataTerm(A=A, b=A * vec(disc)); penalties=[L2(1e-3)])
+problem = TomographicProblem(domain, DataTerm(A=A, b=A * vec(disc)); penalties=[L2(1e-3)])
 image = solve(problem, CGNRSpec(; iterations=50); ctx=Context(Vector{Float64}), eltype=Float64)
 summary(image), norm(parent(image) - disc) / norm(disc)
 ```

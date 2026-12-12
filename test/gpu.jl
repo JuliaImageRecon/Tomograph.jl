@@ -4,7 +4,7 @@
 
 @testsnippet Devices begin
   using Tomograms, Random
-  using Tomograph: Context, Separable, DataTerm, LinearInverseProblem, JointDomain, OnPart, Transformed, L1, L2,
+  using Tomograph: Context, Separable, DataTerm, TomographicProblem, JointDomain, OnPart, Transformed, L1, L2,
                    PositiveProjection, CGNRSpec, FISTASpec, ADMMSpec, Serial, Threaded, storage
 
   # the vector types under test: Vector and, with test/gpu/run.jl, the device chosen by
@@ -36,7 +36,7 @@
       S = storage(ctx)
       DataTerm(A=arrayType(ops[z]), b=convert(S, data[z]))
     end
-    LinearInverseProblem(xdomain, subproblems; penalties=map(p -> p(arrayType), penalties), constraints)
+    TomographicProblem(xdomain, subproblems; penalties=map(p -> p(arrayType), penalties), constraints)
   end
   function reco(arrayType, spec; executor=Serial(), kwargs...)
     p = deviceproblem(arrayType; kwargs...)
@@ -81,7 +81,7 @@ end
     subproblems = Separable(:z, nz) do z, ctx
       DataTerm(A=arrayType(hcat(ops[z], extra[z])), b=convert(storage(ctx), data[z]))
     end
-    p = LinearInverseProblem(joint, subproblems; penalties=[OnPart(:b, L1(1.0f-2))])
+    p = TomographicProblem(joint, subproblems; penalties=[OnPart(:b, L1(1.0f-2))])
     r = Tomograph.solve(p, FISTASpec(; iterations=10, rho=1.0f-3); ctx=Context(arrayType{Float32,1}), eltype=Float32)
     parent(r.a)
   end

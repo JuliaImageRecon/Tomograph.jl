@@ -1,4 +1,4 @@
-# Linear inverse problems: data terms, the problem, and the solve of one subproblem through a backend
+# Linear problems: the data term, the subproblem a backend receives, and the solve of one subproblem
 
 """
     DataTerm(; A=nothing, AHA=nothing, b=nothing, AHb=nothing, basis=nothing, x0=nothing)
@@ -55,51 +55,7 @@ function termsizes(t::DataTerm)
   join(("$n $(join(size(getfield(t, n)), "\u00d7"))" for n in given), ", ")
 end
 Base.show(io::IO, t::DataTerm) = print(io, "DataTerm(", termsizes(t), ")")
-
-"""
-    LinearInverseProblem(xdomain, data; penalties=(), constraints=())
-
-The problem on the domain `xdomain` of the unknown: `data` is a [`DataTerm`](@ref), or
-[`Separable`](@ref) with a data term per subproblem. Each subproblem `i` solves
-`min ||A_i x_i - b_i||^2 + penalties(x_i)` subject to the constraints; penalties and constraints
-are the same for all subproblems.
-
-`xdomain` is a domain (`Tomograms.AbstractDomain`, usually an `ImageDomain`) or a
-[`JointDomain`](@ref) of several parts; the dimensions the problem separates along must be in every
-part. The unknown of a subproblem has the other dimensions, in the memory order of the domain; a
-modality whose operators expect another order gives the domain in that order and permutes the result.
-
-Penalties are penalty functions such as [`L2`](@ref) or [`TV`](@ref), also of a transform of the
-unknown ([`Transformed`](@ref)); constraints are [`RealProjection`](@ref),
-[`PositiveProjection`](@ref) or [`Projection`](@ref). Both lists also take regularization terms
-of the backend (RegularizedLeastSquares), which are passed on as they are. [`OnPart`](@ref)
-restricts a penalty or constraint to parts of a joint domain.
-
-Building the problem calls no function of a `Separable`. It follows the first subproblem of every
-dimension as far as it can without one, down to and including the first generated subproblems, and
-checks the dimensions it finds and, if it reaches one, that subproblem's data term. Everything else
-is checked subproblem by subproblem in [`solve`](@ref).
-"""
-struct LinearInverseProblem{X,D,P<:Tuple,C<:Tuple} <: AbstractInverseProblem
-  xdomain::X
-  data::D
-  penalties::P
-  constraints::C
-end
-
-function LinearInverseProblem(xdomain::Union{AbstractDomain,JointDomain}, data::Union{Separable,DataTerm};
-                              penalties=(), constraints=())
-  ind = knowndims(data)
-  for (d, n) in pairs(ind)
-    checkdim(xdomain, d, n)
-  end
-  t = knownterm(data)
-  t === nothing || checksubproblem(t, xdomain, ind, "a subproblem")
-  penalties, constraints = Tuple(penalties), Tuple(constraints)
-  foreach(q -> checkterm(q, Union{AbstractPenalty,Transformed}, "penalty", xdomain), penalties)
-  foreach(q -> checkterm(q, AbstractConstraint, "constraint", xdomain), constraints)
-  LinearInverseProblem(xdomain, data, penalties, constraints)
-end
+describeterm(t::DataTerm) = termsizes(t)
 
 # the data term of a subproblem against the unknown without the separable dimensions ind
 function checksubproblem(t::DataTerm, xdomain, ind, which)
@@ -107,27 +63,6 @@ function checksubproblem(t::DataTerm, xdomain, ind, which)
   m = unknowns(t)
   m == nx || throw(DimensionMismatch("$which: the data term has $m image values, " *
                                      "the unknown without $(join(keys(ind), ", ")) has $nx"))
-end
-
-function Base.show(io::IO, p::LinearInverseProblem)
-  print(io, "LinearInverseProblem(", describe(p.xdomain), "; ",
-        p.data isa Separable ? "separable $(dimsline(p.data))" : p.data, ")")
-end
-
-function Base.show(io::IO, ::MIME"text/plain", p::LinearInverseProblem)
-  print(io, "LinearInverseProblem\n  unknown:        ", describe(p.xdomain))
-  t = knownterm(p.data)
-  if p.data isa Separable
-    levels = knownlevels(p.data)
-    shapes = subshapes(partsof(p.xdomain), first.(levels))
-    print(io, "\n  separable:      ", dimsline(p.data), "\n  per subproblem: ",
-          join(((length(shapes) == 1 ? "" : "$n: ") * describe(s) for (n, s) in pairs(shapes)), "; "))
-    # the subproblems a function gives are only known when it runs
-    t === nothing && print(io, ", unless the function of $(first(last(levels))) separates further")
-  end
-  t === nothing || print(io, "\n  data term:      ", t isa DataTerm ? termsizes(t) : repr(t))
-  isempty(p.penalties) || print(io, "\n  penalties:      ", join(map(repr, p.penalties), ", "))
-  isempty(p.constraints) || print(io, "\n  constraints:    ", join(map(repr, p.constraints), ", "))
 end
 
 # --- Solving one subproblem ---------------------------------------------------------------------
@@ -139,6 +74,20 @@ A solver for linear problems with its options. A backend defines an abstract sub
 concrete spec per solver, and implements [`check`](@ref), [`init`](@ref) and [`solve!`](@ref).
 """
 abstract type AbstractLinearSolverSpec end
+
+"""
+    solverspec(solver; options...)
+
+The spec of `solver` with the given options, for code that keeps the solver and its options apart,
+such as the parameters of a reconstruction package, so that changing the solver keeps the options.
+`solver` is a spec type, such as `FISTASpec`, or a name a backend gives its solvers; the backend of
+RegularizedLeastSquares takes its solver types, such as `RegularizedLeastSquares.FISTA`. Options the
+spec doesn't have, and options that are `nothing`, are left out, so the spec uses its default:
+
+    solverspec(FISTASpec; iterations=50, rho=nothing, iterationsCG=5)  # FISTASpec(; iterations=50)
+"""
+solverspec(::Type{S}; options...) where {S<:AbstractLinearSolverSpec} =
+  S(; (k => v for (k, v) in pairs(options) if v !== nothing && hasfield(S, k))...)
 
 """
     Subproblem(term, penalties, constraints, ranges, shapes)
@@ -157,7 +106,7 @@ struct Subproblem{T<:DataTerm,P<:Tuple,C<:Tuple,R<:NamedTuple,S<:NamedTuple}
   shapes::S
 end
 
-function solvesubproblem!(out, p::LinearInverseProblem, spec::AbstractLinearSolverSpec, t::DataTerm,
+function solvesubproblem!(out, p::TomographicProblem, spec::AbstractLinearSolverSpec, t::DataTerm,
                           i::NamedTuple, ctx::Context, callbacks)
   checksubproblem(t, p.xdomain, i, "subproblem $i")
   parts = partsof(p.xdomain)
@@ -174,7 +123,7 @@ function solvesubproblem!(out, p::LinearInverseProblem, spec::AbstractLinearSolv
   end
   out
 end
-solvesubproblem!(out, p::LinearInverseProblem, spec, t, i::NamedTuple, ctx::Context, callbacks) =
-  throw(ArgumentError("subproblem $i: a linear problem needs a DataTerm per subproblem, got $(typeof(t))"))
+solvesubproblem!(out, p::TomographicProblem, spec, t, i::NamedTuple, ctx::Context, callbacks) =
+  throw(ArgumentError("subproblem $i: $(typeof(spec)) can't solve a data term of type $(typeof(t))"))
 
 include("regls/regls.jl")

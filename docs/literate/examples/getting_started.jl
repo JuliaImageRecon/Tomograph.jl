@@ -84,7 +84,7 @@ sinogram_figure(b, angles) #hide
 
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
 AHA = normalOperator(A)
-problem = LinearInverseProblem(xdomain, DataTerm(A=A, AHA=AHA, b=vec(b)); penalties=[L2(1.0)])
+problem = TomographicProblem(xdomain, DataTerm(A=A, AHA=AHA, b=vec(b)); penalties=[L2(1.0)])
 
 # The weight `λ` is compared with `A'A`. Each pixel lies on a ray in each of the 180 views, so the
 # diagonal of `A'A` is in the hundreds. Applying `A'A` to the image of a single pixel shows the

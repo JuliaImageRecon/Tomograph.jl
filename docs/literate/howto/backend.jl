@@ -36,9 +36,9 @@ nothing #hide
 
 outside = vec([hypot(x, y) > 60 for x in axiscoords(grid, 1), y in axiscoords(grid, 2)])
 masked = MaskedRegularization(L2Regularization(500.0), outside)
-withmask = solve(LinearInverseProblem(xdomain, term; penalties=[masked]), FISTASpec(; iterations=100);
+withmask = solve(TomographicProblem(xdomain, term; penalties=[masked]), FISTASpec(; iterations=100);
                            ctx, eltype=Float32)
-nomask = solve(LinearInverseProblem(xdomain, term), FISTASpec(; iterations=100); ctx, eltype=Float32)
+nomask = solve(TomographicProblem(xdomain, term), FISTASpec(; iterations=100); ctx, eltype=Float32)
 images_figure(["phantom" => Tomogram(truth, grid), "no penalty" => nomask, "penalty outside" => withmask]; #hide
               truth=Tomogram(truth, grid), colorrange=(0, 0.4)) #hide
 

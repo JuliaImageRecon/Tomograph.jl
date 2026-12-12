@@ -69,7 +69,7 @@ perframe = Separable(:time, nt) do t, ctx
   E = encoding(t)
   DataTerm(A=E, AHA=normalOperator(E), b=data[t])
 end
-problem = LinearInverseProblem(xdomain, perframe; penalties=[L2(λ)])
+problem = TomographicProblem(xdomain, perframe; penalties=[L2(λ)])
 ctx = Context(Vector{ComplexF64})
 reco = solve(problem, CGNRSpec(; iterations); ctx)
 parent(reco) ≈ result

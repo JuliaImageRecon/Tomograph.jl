@@ -4,7 +4,7 @@
 
 # --- check -------------------------------------------------------------------------------------
 
-function check(p::LinearInverseProblem, spec::CGNRSpec)
+function check(p::TomographicProblem, spec::CGNRSpec)
   checkconstraints(p)
   # CGNR applies only the real and the positive projection
   for q in (p.constraints..., p.penalties...)
@@ -13,11 +13,11 @@ function check(p::LinearInverseProblem, spec::CGNRSpec)
   end
   checkfolding(p, spec, 0; hint="; for L1 or a penalty with a transform use FISTASpec")
 end
-check(p::LinearInverseProblem, spec::Union{KaczmarzSpec,DirectSolverSpec,PseudoInverseSpec}) =
+check(p::TomographicProblem, spec::Union{KaczmarzSpec,DirectSolverSpec,PseudoInverseSpec}) =
   (checkconstraints(p); checkfolding(p, spec, 1))
-check(p::LinearInverseProblem, spec::Union{FISTASpec,OptISTASpec,POGMSpec,OSSARTSpec}) =
+check(p::TomographicProblem, spec::Union{FISTASpec,OptISTASpec,POGMSpec,OSSARTSpec}) =
   (checkconstraints(p); checkpenalties(p, spec, 1))
-check(p::LinearInverseProblem, ::Union{ADMMSpec,SplitBregmanSpec}) = checkconstraints(p)
+check(p::TomographicProblem, ::Union{ADMMSpec,SplitBregmanSpec}) = checkconstraints(p)
 
 function checkconstraints(p)
   for q in p.constraints

@@ -36,13 +36,13 @@ length(b), n^2
 # builds the normal operator of the projector, and `A'b` is computed once:
 
 AHA, AHb = normalOperator(A), adjoint(A) * b
-problem = LinearInverseProblem(xdomain, DataTerm(AHA=AHA, AHb=vec(AHb)); penalties=[L2(1.0)])
+problem = TomographicProblem(xdomain, DataTerm(AHA=AHA, AHb=vec(AHb)); penalties=[L2(1.0)])
 normal = solve(problem, CGNRSpec(; iterations=30); ctx, eltype=Float32)
 nothing #hide
 
 # The same with `A` and `b`:
 
-full = solve(LinearInverseProblem(xdomain, DataTerm(A=A, AHA=AHA, b=b); penalties=[L2(1.0)]),
+full = solve(TomographicProblem(xdomain, DataTerm(A=A, AHA=AHA, b=b); penalties=[L2(1.0)]),
                        CGNRSpec(; iterations=30); ctx, eltype=Float32)
 images_figure(["from A and b" => full, "from A'A and A'b" => normal]; truth=Tomogram(truth, grid)) #hide
 

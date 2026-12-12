@@ -39,7 +39,7 @@ perframe = Separable(:time, nt) do t, ctx
 end
 times = collect(0.0:0.25:(nt-1)/4)
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2), time=NumericAxis(times; unit="s")))
-problem = LinearInverseProblem(xdomain, perframe; penalties=[L2(1e-2)])
+problem = TomographicProblem(xdomain, perframe; penalties=[L2(1e-2)])
 spec = CGNRSpec(; iterations=20)
 ctx = Context(Vector{ComplexF64})
 nothing #hide
@@ -121,7 +121,7 @@ broken = Separable(:time, nt) do t, ctx
   DataTerm(A=encoding(t), b=data[t])
 end
 try
-  solve(LinearInverseProblem(xdomain, broken), spec; ctx, executor=Threaded(dims=:time))
+  solve(TomographicProblem(xdomain, broken), spec; ctx, executor=Threaded(dims=:time))
 catch err
   err
 end

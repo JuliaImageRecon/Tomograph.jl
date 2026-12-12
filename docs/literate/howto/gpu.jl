@@ -43,7 +43,7 @@ perslice = Separable(:z, nz) do z, ctx
   DataTerm(A=A, AHA=normalOperator(A), b=convert(S, vec(sinograms[z])))
 end
 xdomain = ImageDomain(volume; axes=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3)))
-problem = LinearInverseProblem(xdomain, perslice; penalties=[L2(1.0)])
+problem = TomographicProblem(xdomain, perslice; penalties=[L2(1.0)])
 nothing #hide
 
 # ## Solving on the device

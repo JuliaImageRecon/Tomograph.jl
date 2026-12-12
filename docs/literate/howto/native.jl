@@ -17,7 +17,7 @@ truth = Float32.(slice_phantom(grid))
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
 ctx = Context(Vector{Float32})
 function reconstruct(A, b)
-  problem = LinearInverseProblem(xdomain, DataTerm(A=A, AHA=normalOperator(A), b=b); penalties=[L2(1.0)])
+  problem = TomographicProblem(xdomain, DataTerm(A=A, AHA=normalOperator(A), b=b); penalties=[L2(1.0)])
   solve(problem, CGNRSpec(; iterations=40); ctx, eltype=Float32)
 end
 nothing #hide

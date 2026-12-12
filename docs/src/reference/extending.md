@@ -19,7 +19,8 @@ Tomograph.allocate
 A backend defines an abstract subtype of `AbstractLinearSolverSpec` with one spec per solver, and
 implements `check`, `init` and `solve!` for it; `init` and `solve!` are the functions of
 CommonSolve.jl. Its own terms pass through with `isbackendterm`. New penalty functions are
-subtypes of `AbstractPenalty`, which a backend translates.
+subtypes of `AbstractPenalty`, which a backend translates. A backend may add methods of
+`solverspec` for names of its solvers.
 
 ```@docs
 Tomograph.AbstractInverseProblem

@@ -54,7 +54,7 @@ perframe = Separable(:frame, 12) do f, ctx
   yield()
   DataTerm(A=A, b=fill(Float64(f), 64))
 end
-problem = LinearInverseProblem(xdomain, perframe; penalties=[L2(1e-9)])
+problem = TomographicProblem(xdomain, perframe; penalties=[L2(1e-9)])
 spec = CGNRSpec(; iterations=5)
 nothing #hide
 
@@ -129,7 +129,7 @@ end
 perframe = Separable(:frame, 3) do f, ctx
   DataTerm(A=A, b=fill(Float64(f), 64))
 end
-problem = LinearInverseProblem(ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2), frame=1:3)), perframe)
+problem = TomographicProblem(ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2), frame=1:3)), perframe)
 solve(problem, spec; ctx=Context(Vector{Float64}), eltype=Float64, executor=Report(:frame));
 nothing #hide
 

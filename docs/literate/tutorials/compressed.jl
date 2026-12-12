@@ -94,9 +94,9 @@ sum(pattern) / n^2   # the fraction of samples
 
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
 ctx = Context(Vector{ComplexF64})
-l2 = solve(LinearInverseProblem(xdomain, DataTerm(A=A, b=b); penalties=[L2(1e-3)]),
+l2 = solve(TomographicProblem(xdomain, DataTerm(A=A, b=b); penalties=[L2(1e-3)]),
                      CGNRSpec(; iterations=30); ctx)
-l1 = solve(LinearInverseProblem(xdomain, DataTerm(A=A, b=b); penalties=[Transformed(W, L1(3e-3))]),
+l1 = solve(TomographicProblem(xdomain, DataTerm(A=A, b=b); penalties=[Transformed(W, L1(3e-3))]),
                      FISTASpec(; iterations=300); ctx)
 images_figure(["phantom" => Tomogram(truth, grid), "L2" => l2, "L1 of wavelet coefficients" => l1]; #hide
               truth=Tomogram(truth, grid), colorrange=(0, 0.5)) #hide

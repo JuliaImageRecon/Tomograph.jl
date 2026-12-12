@@ -1,6 +1,6 @@
 @testsnippet Solvers begin
   using Tomograms, RegularizedLeastSquares, Random
-  using Tomograph: Context, DataTerm, LinearInverseProblem, Transformed, L1, L2, PositiveProjection, CGNRSpec,
+  using Tomograph: Context, DataTerm, TomographicProblem, Transformed, L1, L2, PositiveProjection, CGNRSpec,
                    KaczmarzSpec, FISTASpec, OptISTASpec, POGMSpec, ADMMSpec, SplitBregmanSpec, DirectSolverSpec,
                    PseudoInverseSpec, OSSARTSpec
   n = 16
@@ -11,7 +11,7 @@
   # solves with Tomograph and with RegularizedLeastSquares directly, from the same seed
   function compare(spec, solver; term=DataTerm(A=A, b=b), data=b, penalties=(), constraints=(), image=identity)
     Random.seed!(3)
-    x = vec(parent(Tomograph.solve(LinearInverseProblem(xdom, term; penalties, constraints), spec; ctx,
+    x = vec(parent(Tomograph.solve(TomographicProblem(xdom, term; penalties, constraints), spec; ctx,
                                    eltype=Float64)))
     Random.seed!(3)
     y = image(solve!(solver, data))
@@ -59,7 +59,7 @@ end
 
 @testitem "Solvers: what the specs check" tags = [:solvers] setup = [Solvers] begin
   solveit(spec; term=DataTerm(A=A, b=b), kwargs...) =
-    Tomograph.solve(LinearInverseProblem(xdom, term; kwargs...), spec; ctx, eltype=Float64)
+    Tomograph.solve(TomographicProblem(xdom, term; kwargs...), spec; ctx, eltype=Float64)
   @test solveit(ADMMSpec(); penalties=[L1(1e-3), Transformed(W, L1(1e-3)), L2(1.0)]) isa
         Tomogram
   @test_throws "allows 1 penalties" solveit(OSSARTSpec(); penalties=[L1(1.0), L2(1.0)])
@@ -76,7 +76,7 @@ end
   x0 = rand(n)
   @test compare(KaczmarzSpec(; iterations=1), Kaczmarz(A; iterations=1); term=DataTerm(A=A, b=b, x0=x0)) == false
   Random.seed!(3)
-  x = vec(parent(Tomograph.solve(LinearInverseProblem(xdom, DataTerm(A=A, b=b, x0=x0)), KaczmarzSpec(; iterations=1);
+  x = vec(parent(Tomograph.solve(TomographicProblem(xdom, DataTerm(A=A, b=b, x0=x0)), KaczmarzSpec(; iterations=1);
                                  ctx, eltype=Float64)))
   @test x ≈ solve!(Kaczmarz(A; iterations=1), b; x0)
   @test_throws "x0 has 3 values" DataTerm(A=A, b=b, x0=rand(3))
@@ -88,8 +88,18 @@ end
   made = Dict{Any,StoreConvergenceCallback}()
   lk = ReentrantLock()
   factory(i) = lock(() -> (made[i] = StoreConvergenceCallback()), lk)
-  Tomograph.solve(LinearInverseProblem(xdom2, subproblems), CGNRSpec(; iterations=4); ctx, eltype=Float64,
+  Tomograph.solve(TomographicProblem(xdom2, subproblems), CGNRSpec(; iterations=4); ctx, eltype=Float64,
                   callbacks=factory)
   @test sort(collect(keys(made)); by=i -> i.frame) == [(frame=1,), (frame=2,), (frame=3,)]
   @test all(cb -> length(cb.convMeas[:residual]) == 5, values(made))
+end
+
+@testitem "Solvers: a spec from a solver and shared options" tags = [:solvers] setup = [Solvers] begin
+  using Tomograph: solverspec
+  options = (iterations=7, rho=nothing, relTol=1e-3, iterationsCG=5)
+  @test solverspec(FISTASpec; options...) == FISTASpec(; iterations=7, relTol=1e-3)
+  @test solverspec(ADMMSpec; options...) == ADMMSpec(; iterations=7, relTol=1e-3, iterationsCG=5)
+  @test solverspec(RegularizedLeastSquares.FISTA; options...) == solverspec(FISTASpec; options...)
+  @test solverspec(RegularizedLeastSquares.Kaczmarz; options...) == KaczmarzSpec(; iterations=7)
+  @test solverspec(RegularizedLeastSquares.OSSART) isa OSSARTSpec
 end

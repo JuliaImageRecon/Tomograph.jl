@@ -24,7 +24,7 @@ b .+= 0.02f0 * maximum(b) .* randn(Float32, size(b))
 term = DataTerm(A=A, AHA=normalOperator(A), b=vec(b))
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
 ctx = Context(Vector{Float32})
-solvewith(spec; kwargs...) = solve(LinearInverseProblem(xdomain, term; kwargs...), spec; ctx, eltype=Float32)
+solvewith(spec; kwargs...) = solve(TomographicProblem(xdomain, term; kwargs...), spec; ctx, eltype=Float32)
 nothing #hide
 
 # ## Adding an L2 penalty

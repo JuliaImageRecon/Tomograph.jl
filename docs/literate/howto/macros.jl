@@ -80,7 +80,7 @@ separable
 # `@separable` writes nested `Separable` with `do` blocks and nothing else. The first problem above
 # is
 
-problem = LinearInverseProblem(xdomain, Separable(:z, nz) do z, ctx
+problem = TomographicProblem(xdomain, Separable(:z, nz) do z, ctx
   E = encoding(z)
   Separable(:repetition, nrep) do repetition, ctx
     DataTerm(A=E, b=E * fill(Float64(10z + repetition), 16))

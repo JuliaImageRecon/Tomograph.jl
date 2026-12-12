@@ -11,7 +11,7 @@ grid = GridGeometry((4, 4))
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2), frame=1:3))
 builds = Ref(0)
 operator() = (builds[] += 1; Matrix(1.0I, 16, 16))
-solveit(perframe) = solve(LinearInverseProblem(xdomain, perframe; penalties=[L2(1e-6)]), CGNRSpec();
+solveit(perframe) = solve(TomographicProblem(xdomain, perframe; penalties=[L2(1e-6)]), CGNRSpec();
                           ctx=Context(Vector{Float64}), eltype=Float64)
 nothing #hide
 

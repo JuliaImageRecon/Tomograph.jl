@@ -1,4 +1,4 @@
-# Macros: a thin layer over Separable and LinearInverseProblem. Every macro expands to the
+# Macros: a thin layer over Separable and TomographicProblem. Every macro expands to the
 # constructors (see @macroexpand); nothing here is needed to use Tomograph.
 #
 # The body of @separable reads like the nested loops a modality writes today: @separate lines
@@ -46,8 +46,8 @@ end
 """
     @problem xdomain [keyword = value ...] begin ... end
 
-`LinearInverseProblem(xdomain, @separable(begin ... end); keyword = value ...)`: the body is that of
-[`@separable`](@ref), the keywords those of [`LinearInverseProblem`](@ref) (`penalties`, `constraints`).
+`TomographicProblem(xdomain, @separable(begin ... end); keyword = value ...)`: the body is that of
+[`@separable`](@ref), the keywords those of [`TomographicProblem`](@ref) (`penalties`, `constraints`).
 """
 macro problem(xdomain, args...)
   isempty(args) && throw(ArgumentError("@problem needs a body: @problem xdomain [keywords] begin ... end"))
@@ -56,7 +56,7 @@ macro problem(xdomain, args...)
     Meta.isexpr(a, :(=)) || throw(ArgumentError("@problem: expected keyword = value, got $a"))
     Expr(:kw, a.args...)
   end
-  esc(Expr(:call, GlobalRef(@__MODULE__, :LinearInverseProblem), Expr(:parameters, kws...), xdomain,
+  esc(Expr(:call, GlobalRef(@__MODULE__, :TomographicProblem), Expr(:parameters, kws...), xdomain,
            Expr(:let, Expr(:block), separablebody(body))))
 end
 

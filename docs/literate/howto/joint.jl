@@ -39,7 +39,13 @@ Base.size(d::ViewDomain) = (d.nviews,)
 # ## Solving for image and offsets together
 #
 # The operator maps both parts to the data: the projection of the image plus the offset of each
-# view on all of its detector cells. Its columns follow the parts, the image first:
+# view on all of its detector cells. Its columns follow the parts, the image first: the blocks of
+# the two parts sit side by side, with the projector `M` on the image `x` and `E` on the offsets
+# `o`:
+#
+# ```math
+# \begin{pmatrix} M & E \end{pmatrix} \begin{pmatrix} x \\ o \end{pmatrix} = M x + E o = b
+# ```
 
 E = kron(Matrix(1.0I, nviews, nviews), ones(nu))
 A = hcat(M, E)
@@ -51,7 +57,7 @@ xdomain = JointDomain(image=imagedomain, offset=ViewDomain(nviews))
 # projector instead of a matrix, [`ADMMSpec`](@ref Tomograph.ADMMSpec) also takes them, with
 # `hcat` of the operators from LinearOperators.jl as `A`.
 
-problem = LinearInverseProblem(xdomain, DataTerm(A=A, b=b);
+problem = TomographicProblem(xdomain, DataTerm(A=A, b=b);
                                penalties=[OnPart(:image, L2(1e-2)), OnPart(:offset, L2(1.0))])
 ctx = Context(Vector{Float64})
 result = solve(problem, KaczmarzSpec(; iterations=30); ctx, eltype=Float64)
@@ -59,7 +65,7 @@ keys(result)
 
 # Without the offsets as unknowns, the same data give a distorted image:
 
-imageonly = solve(LinearInverseProblem(imagedomain, DataTerm(A=M, b=b); penalties=[L2(1e-2)]),
+imageonly = solve(TomographicProblem(imagedomain, DataTerm(A=M, b=b); penalties=[L2(1e-2)]),
                             KaczmarzSpec(; iterations=30); ctx, eltype=Float64)
 images_figure(["phantom" => Tomogram(truth, grid), "image alone" => imageonly, "image and offsets" => result.image]; #hide
               truth=Tomogram(truth, grid), colorrange=(0, 0.5)) #hide

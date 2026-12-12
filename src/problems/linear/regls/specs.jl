@@ -186,3 +186,10 @@ Base.@kwdef struct OSSARTSpec <: RegLSSpec
   relaxation::Real = 1
 end
 
+
+# the solver types of RegularizedLeastSquares as names of their specs, for solverspec
+for (solver, spec) in ((:CGNR, :CGNRSpec), (:Kaczmarz, :KaczmarzSpec), (:FISTA, :FISTASpec), (:OptISTA, :OptISTASpec),
+                       (:POGM, :POGMSpec), (:ADMM, :ADMMSpec), (:SplitBregman, :SplitBregmanSpec),
+                       (:DirectSolver, :DirectSolverSpec), (:PseudoInverse, :PseudoInverseSpec), (:OSSART, :OSSARTSpec))
+  @eval solverspec(::Type{RLS.$solver}; options...) = solverspec($spec; options...)
+end
