@@ -71,3 +71,12 @@
 # ```
 #
 # A dimension the problem separates along must exist in every part.
+#
+# The same form arises on a single domain, along a dimension the problem doesn't separate along. In
+# multi-contrast MPI, each particle type has its own system matrix `S_k`, and the measured signal is
+# the sum of their signals, so the blocks of `S_k` sit side by side. The unknown is one image domain
+# with dimensions `(x, y, z, contrast)`: with `contrast` last in memory, the columns of the operator
+# follow the contrasts, and the result is one `Tomogram` with a contrast dimension. A joint domain
+# is needed when the parts lie on different domains, such as an image and per-view offsets, or when
+# they need different penalties, since [`OnPart`](@ref Tomograph.OnPart) selects parts of a joint
+# domain.

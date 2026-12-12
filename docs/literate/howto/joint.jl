@@ -5,6 +5,10 @@
 # artifacts. Instead, we make the offsets unknowns too. The unknown then has two parts, the image
 # and the offsets, on two domains. A [`JointDomain`](@ref Tomograph.JointDomain) joins them, and
 # the result has one array per part.
+#
+# Parts on the same grid, such as the particle types of multi-contrast MPI, need no joint domain
+# unless they need different penalties: they are one image domain with a further dimension such as
+# `contrast`, and the result is one `Tomogram` ([Independent and Coupled Values](@ref)).
 
 using Tomograph, Tomograms, CTOperators, LinearAlgebra
 include(joinpath(pkgdir(Tomograph), "docs", "utils", "data.jl")) #hide

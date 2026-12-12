@@ -67,6 +67,13 @@ relerror(approx, truth)
 # [Reconstruct Coupled Values](@ref), fold the image into a few sharp copies, which look like
 # image content. Random gaps spread the error over the whole image as a faint noise, and the
 # sparsity penalty can tell that noise apart from the image.
+#
+# The operator is the Fourier transform `F` followed by `P`, which keeps the sampled points. It has
+# far fewer rows than columns, so many images fit the data exactly:
+#
+# ```math
+# A = P F, \qquad A \in \mathbb{C}^{m \times n^2}, \quad m \ll n^2 .
+# ```
 
 radius(i, j) = hypot(i - (n ÷ 2 + 1), j - (n ÷ 2 + 1)) / (n ÷ 2)
 pattern = [radius(i, j) < 0.12 || rand() < 0.8 * max(0, 1 - radius(i, j)) for i in 1:n, j in 1:n]
