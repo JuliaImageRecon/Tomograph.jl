@@ -41,8 +41,11 @@ end
 # penalties and their transforms `regTrafo`, and the projections. A penalty of a transform W is the
 # plain term with W; with a basis B (image x = B c) the transform is W B, or B alone. Penalties
 # restricted with OnPart keep their mask and act on the image.
-function splitterms(sp::Subproblem, ctx::Context)
+function splitterms(sp::Subproblem)
   n, B = sum(length, sp.ranges), sp.term.basis
+  # the identity on the unknown, for the storage of the data
+  v = something(sp.term.b, sp.term.AHb)
+  S = typeof(similar(v, 0))
   reg, trafo = Any[], Any[]
   for q in sp.penalties
     if role(q) == :projection
@@ -52,7 +55,7 @@ function splitterms(sp::Subproblem, ctx::Context)
       push!(trafo, B === nothing ? q.transform : q.transform * B)
     else
       push!(reg, rlsterm(q, sp))
-      push!(trafo, B === nothing ? RLS.opEye(eltype(storage(ctx)), n; S=storage(ctx)) : B)
+      push!(trafo, B === nothing ? RLS.opEye(eltype(v), n; S) : B)
     end
   end
   append!(reg, rlsterms(sp.constraints, sp))

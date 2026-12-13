@@ -71,11 +71,10 @@ nnz(sparseSB) / length(SB)   # the fraction of entries kept
 # basis that turns them into the image. For comparison, we also solve on pixels with the dense `S`:
 
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
-ctx = Context(Vector{Float64})
 inbasis = TomographicProblem(xdomain, DataTerm(A=sparseSB, b=b, basis=B); penalties=[L2(1e-5)])
-compressed = solve(inbasis, CGNRSpec(; iterations=100); ctx, eltype=Float64)
+compressed = solve(inbasis, CGNRSpec(; iterations=100))
 onpixels = solve(TomographicProblem(xdomain, DataTerm(A=S, b=b); penalties=[L2(1e-5)]),
-                           CGNRSpec(; iterations=100); ctx, eltype=Float64)
+                           CGNRSpec(; iterations=100))
 images_figure(["phantom" => Tomogram(truth, grid), "on pixels, dense S" => onpixels, #hide
                "in the basis, 5 % of S B" => compressed]; truth=Tomogram(truth, grid), #hide
               colorrange=(0, 0.5)) #hide

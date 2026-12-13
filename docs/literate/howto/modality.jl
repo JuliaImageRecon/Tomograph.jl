@@ -55,7 +55,7 @@ function projector(acq::Acquisition, xdomain, S)
 end
 
 ## 3. The problem: the slices are independent. All slices share the scan, so the projector is
-## built once, for the storage type of `solve`'s context, and shared. An executor that gives each
+## built once, for the storage type of the problem, and shared. An executor that gives each
 ## worker its own device would need the projector built per subproblem, with `@storage`. The
 ## normal operator keeps a buffer, so it is built per subproblem, which keeps the problem safe for a
 ## threaded executor.
@@ -63,11 +63,11 @@ function reconstruct(acq::Acquisition; matrix=128, fov=128.0, lambda=1.0, iterat
                      storage=Vector{Float32}, executor=Serial(), water=0.2)
   xdomain = imagedomain(acq, matrix, fov)
   A = projector(acq, xdomain, storage)
-  problem = @problem xdomain penalties = [L2(lambda)] constraints = [PositiveProjection()] begin
+  problem = @problem xdomain storage = storage penalties = [L2(lambda)] constraints = [PositiveProjection()] begin
     @separate z in 1:length(acq.heights)
     DataTerm(A=A, AHA=normalOperator(A), b=convert(@storage, vec(acq.sinograms[:, :, z])))
   end
-  image = solve(problem, CGNRSpec(; iterations); ctx=Context(storage), eltype=Float32, executor)
+  image = solve(problem, CGNRSpec(; iterations); executor)
   ## 4. The result: Hounsfield units, the attenuation relative to that of water
   parent(image) .= 1000 .* (parent(image) .- water) ./ water
   image
@@ -109,7 +109,8 @@ images_figure(["z = $(Tomograms.axiscoords(geometry(reco), 3)[z]) mm" => reco[z=
 # of Several Parts](@ref)).
 #
 # **Operators and data.** Build them per subproblem, with the storage type of the context
-# (`@storage`), so that the same code runs on the CPU and the GPU. The operator takes the values of
+# (`@storage`), so that the same code runs on the CPU and the GPU. The package gives the problem its
+# `storage`, for example from a parameter of its own. The operator takes the values of
 # a subproblem in the memory order of the domain ([Match the Value Order of an Operator](@ref)) and
 # returns the data in the order of `b`. Decide what is shared between subproblems by where it is
 # built ([Share or Copy Operators Across Subproblems](@ref)). A data term may also hold an initial
@@ -121,8 +122,8 @@ images_figure(["z = $(Tomograms.axiscoords(geometry(reco), 3)[z]) mm" => reco[z=
 # subproblem ([Independent and Coupled Values](@ref)). Translate the package's parameters into
 # penalties, constraints and a solver spec.
 #
-# **The result.** `solve` returns a `Tomogram` on the domain, with the element type given by
-# `eltype`. The default is `ComplexF64`, which suits MRI and MPI; a CT package passes a real type.
+# **The result.** `solve` returns a `Tomogram` on the domain, with the element type of the problem's
+# storage: complex for MRI and MPI, real for CT.
 # Post-processing stays with the package: taking the real part or magnitude, scaling to physical
 # units, adding metadata. If one reconstruction feeds the next, the package calls `solve` twice.
 #

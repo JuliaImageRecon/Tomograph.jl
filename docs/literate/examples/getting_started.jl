@@ -99,14 +99,10 @@ onepixel = zeros(Float32, n^2); onepixel[k] = 1
 # ## Solving it
 #
 # [`solve`](@ref Tomograph.solve) takes the problem and a *solver spec*, which names the solver and
-# its options, here 30 iterations of CGNR. It also needs two keywords. `ctx` is a [`Context`](@ref
-# Tomograph.Context), which tells subproblems that build their own operators what array type to use
-# (see [Run on the GPU](@ref)); in this example it has no effect. `eltype` is the element type of
-# the result. Its default is `ComplexF64`, because MRI and MPI data are complex; without
-# `eltype=Float32` this CT image would come back as a complex array.
+# its options, here 30 iterations of CGNR. The image has the array type and element type of the
+# data, here `Float32` on the CPU: the problem takes them from `b`.
 
-ctx = Context(Vector{Float32})
-reco = solve(problem, CGNRSpec(; iterations=30); ctx, eltype=Float32)
+reco = solve(problem, CGNRSpec(; iterations=30))
 images_figure(["phantom" => Tomogram(truth, grid), "reconstruction" => reco]; truth=Tomogram(truth, grid), #hide
               colorrange=(0, 0.4), px=300) #hide
 

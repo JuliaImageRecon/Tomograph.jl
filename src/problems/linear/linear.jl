@@ -56,6 +56,7 @@ function termsizes(t::DataTerm)
 end
 Base.show(io::IO, t::DataTerm) = print(io, "DataTerm(", termsizes(t), ")")
 describeterm(t::DataTerm) = termsizes(t)
+termstorage(t::DataTerm) = typeof(similar(something(t.b, t.AHb), 0))
 
 # the data term of a subproblem against the unknown without the separable dimensions ind
 function checksubproblem(t::DataTerm, xdomain, ind, which)

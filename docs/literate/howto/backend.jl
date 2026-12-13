@@ -23,7 +23,6 @@ b = A * truth
 b .+= 0.02f0 * maximum(b) .* randn(Float32, size(b))
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
 term = DataTerm(A=A, AHA=normalOperator(A), b=vec(b))
-ctx = Context(Vector{Float32})
 nothing #hide
 
 # ## Penalizing outside a region
@@ -36,9 +35,8 @@ nothing #hide
 
 outside = vec([hypot(x, y) > 60 for x in axiscoords(grid, 1), y in axiscoords(grid, 2)])
 masked = MaskedRegularization(L2Regularization(500.0), outside)
-withmask = solve(TomographicProblem(xdomain, term; penalties=[masked]), FISTASpec(; iterations=100);
-                           ctx, eltype=Float32)
-nomask = solve(TomographicProblem(xdomain, term), FISTASpec(; iterations=100); ctx, eltype=Float32)
+withmask = solve(TomographicProblem(xdomain, term; penalties=[masked]), FISTASpec(; iterations=100))
+nomask = solve(TomographicProblem(xdomain, term), FISTASpec(; iterations=100))
 images_figure(["phantom" => Tomogram(truth, grid), "no penalty" => nomask, "penalty outside" => withmask]; #hide
               truth=Tomogram(truth, grid), colorrange=(0, 0.4)) #hide
 

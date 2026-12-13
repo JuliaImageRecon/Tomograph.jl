@@ -39,9 +39,8 @@ perframe = Separable(:time, nt) do t, ctx
 end
 times = collect(0.0:0.25:(nt-1)/4)
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2), time=NumericAxis(times; unit="s")))
-problem = TomographicProblem(xdomain, perframe; penalties=[L2(1e-2)])
+problem = TomographicProblem(xdomain, perframe; storage=Vector{ComplexF64}, penalties=[L2(1e-2)])
 spec = CGNRSpec(; iterations=20)
-ctx = Context(Vector{ComplexF64})
 nothing #hide
 
 # ## Running the frames on threads
@@ -49,8 +48,8 @@ nothing #hide
 # Without an executor, `solve` uses `Serial()`. `Threaded(dims=:time)` solves the subproblems along
 # `time` in parallel tasks:
 
-serial = solve(problem, spec; ctx)
-threaded = solve(problem, spec; ctx, executor=Threaded(dims=:time))
+serial = solve(problem, spec)
+threaded = solve(problem, spec; executor=Threaded(dims=:time))
 parent(serial) ≈ parent(threaded)
 
 # The result is the same. How much faster the threaded run is depends on the machine and on the
@@ -104,7 +103,7 @@ images_figure(["t = $(t / 4) s" => abs.(parent(threaded)[:, :, t + 1]) for t in 
 # and hands out the subproblems in chunks; for subproblems that take different times, `:greedy`
 # gives the next one to whichever task is free:
 
-greedy = solve(problem, spec; ctx, executor=Threaded(dims=:time, scheduler=:greedy))
+greedy = solve(problem, spec; executor=Threaded(dims=:time, scheduler=:greedy))
 parent(greedy) ≈ parent(serial)
 
 # `scheduler` also takes a scheduler object, for example
@@ -121,7 +120,7 @@ broken = Separable(:time, nt) do t, ctx
   DataTerm(A=encoding(t), b=data[t])
 end
 try
-  solve(TomographicProblem(xdomain, broken), spec; ctx, executor=Threaded(dims=:time))
+  solve(TomographicProblem(xdomain, broken; storage=Vector{ComplexF64}), spec; executor=Threaded(dims=:time))
 catch err
   err
 end

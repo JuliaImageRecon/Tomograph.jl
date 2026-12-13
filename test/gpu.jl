@@ -36,11 +36,12 @@
       S = storage(ctx)
       DataTerm(A=arrayType(ops[z]), b=convert(S, data[z]))
     end
-    TomographicProblem(xdomain, subproblems; penalties=map(p -> p(arrayType), penalties), constraints)
+    TomographicProblem(xdomain, subproblems; storage=arrayType{Float32,1}, penalties=map(p -> p(arrayType), penalties),
+                       constraints)
   end
   function reco(arrayType, spec; executor=Serial(), kwargs...)
     p = deviceproblem(arrayType; kwargs...)
-    parent(Tomograph.solve(p, spec; ctx=Context(arrayType{Float32,1}), eltype=Float32, executor))
+    parent(Tomograph.solve(p, spec; executor))
   end
   same(arrayType, spec; kwargs...) = isapprox(reco(arrayType, spec; kwargs...), reco(Array, spec; kwargs...);
                                               rtol=1e-4)
@@ -81,8 +82,8 @@ end
     subproblems = Separable(:z, nz) do z, ctx
       DataTerm(A=arrayType(hcat(ops[z], extra[z])), b=convert(storage(ctx), data[z]))
     end
-    p = TomographicProblem(joint, subproblems; penalties=[OnPart(:b, L1(1.0f-2))])
-    r = Tomograph.solve(p, FISTASpec(; iterations=10, rho=1.0f-3); ctx=Context(arrayType{Float32,1}), eltype=Float32)
+    p = TomographicProblem(joint, subproblems; storage=arrayType{Float32,1}, penalties=[OnPart(:b, L1(1.0f-2))])
+    r = Tomograph.solve(p, FISTASpec(; iterations=10, rho=1.0f-3))
     parent(r.a)
   end
   for arrayType in arrayTypes

@@ -63,14 +63,13 @@ xdomain = JointDomain(image=imagedomain, offset=ViewDomain(nviews))
 
 problem = TomographicProblem(xdomain, DataTerm(A=A, b=b);
                                penalties=[OnPart(:image, L2(1e-2)), OnPart(:offset, L2(1.0))])
-ctx = Context(Vector{Float64})
-result = solve(problem, KaczmarzSpec(; iterations=30); ctx, eltype=Float64)
+result = solve(problem, KaczmarzSpec(; iterations=30))
 keys(result)
 
 # Without the offsets as unknowns, the same data give a distorted image:
 
 imageonly = solve(TomographicProblem(imagedomain, DataTerm(A=M, b=b); penalties=[L2(1e-2)]),
-                            KaczmarzSpec(; iterations=30); ctx, eltype=Float64)
+                            KaczmarzSpec(; iterations=30))
 images_figure(["phantom" => Tomogram(truth, grid), "image alone" => imageonly, "image and offsets" => result.image]; #hide
               truth=Tomogram(truth, grid), colorrange=(0, 0.5)) #hide
 

@@ -11,25 +11,25 @@
   # FISTA takes its step size from a power iteration with a random start: the same seed gives the
   # same step, so the solutions agree up to rounding
   Random.seed!(1)
-  img = Tomograph.solve(prob, FISTASpec(; iterations=100); ctx, eltype=Float64)
+  img = Tomograph.solve(prob, FISTASpec(; iterations=100))
   Random.seed!(1)
   x = solve!(FISTA(A; reg=TransformedRegularization(L1Regularization(1e-2), W), iterations=100), b)
   @test vec(parent(img)) ≈ x rtol = 1e-10
   # from the normal equations alone
   normal = TomographicProblem(xdom, DataTerm(AHA=A' * A, AHb=A' * b); penalties=[Transformed(W, L1(1e-2))])
   Random.seed!(1)
-  @test parent(Tomograph.solve(normal, FISTASpec(; iterations=100); ctx, eltype=Float64)) ≈ parent(img) rtol = 1e-10
+  @test parent(Tomograph.solve(normal, FISTASpec(; iterations=100))) ≈ parent(img) rtol = 1e-10
   # with a projection
   pos = TomographicProblem(xdom, DataTerm(A=A, b=b); penalties=[L1(1e-2)], constraints=[PositiveProjection()])
-  @test all(>=(0), parent(Tomograph.solve(pos, FISTASpec(); ctx, eltype=Float64)))
+  @test all(>=(0), parent(Tomograph.solve(pos, FISTASpec())))
   # what the solvers refuse
-  @test_throws ArgumentError Tomograph.solve(prob, CGNRSpec(); ctx, eltype=Float64)
+  @test_throws ArgumentError Tomograph.solve(prob, CGNRSpec())
   @test_throws ArgumentError Tomograph.solve(TomographicProblem(xdom, DataTerm(A=A, b=b);
                                                                   penalties=[Transformed(W, L2(1e-2))]),
-                                             KaczmarzSpec(); ctx, eltype=Float64)
+                                             KaczmarzSpec())
   @test_throws ArgumentError Tomograph.solve(TomographicProblem(xdom, DataTerm(A=A, b=b);
                                                                   penalties=[L1(1e-2), L2(1e-2)]),
-                                             FISTASpec(); ctx, eltype=Float64)
+                                             FISTASpec())
 end
 
 @testitem "Kaczmarz with L2 and one other penalty" tags = [:penalties] begin
@@ -40,8 +40,7 @@ end
   A, b = rand(30, n), rand(30)
   xdom = ImageDomain(GridGeometry((n,)))
   ctx = Context(Vector{Float64})
-  solveit(spec; kwargs...) = Tomograph.solve(TomographicProblem(xdom, DataTerm(A=A, b=b); kwargs...), spec; ctx,
-                                             eltype=Float64)
+  solveit(spec; kwargs...) = Tomograph.solve(TomographicProblem(xdom, DataTerm(A=A, b=b); kwargs...), spec)
   # the same terms as RegularizedLeastSquares' Kaczmarz directly
   img = solveit(KaczmarzSpec(; iterations=20); penalties=[L2(1e-2), L1(1e-3)],
                 constraints=[PositiveProjection()])
@@ -72,8 +71,8 @@ end
   ctx = Context(Vector{Float64})
   clamp01(x) = clamp.(x, 0, 1)
   p = TomographicProblem(xdom, DataTerm(A=A, b=b); constraints=[Projection(clamp01)])
-  @test_throws "takes only RealProjection and PositiveProjection" Tomograph.solve(p, CGNRSpec(); ctx, eltype=Float64)
-  @test Tomograph.solve(p, FISTASpec(; iterations=3); ctx, eltype=Float64) isa Tomogram
+  @test_throws "takes only RealProjection and PositiveProjection" Tomograph.solve(p, CGNRSpec())
+  @test Tomograph.solve(p, FISTASpec(; iterations=3)) isa Tomogram
   q = TomographicProblem(xdom, DataTerm(A=A, b=b); constraints=[PositiveRegularization()])
-  @test Tomograph.solve(q, CGNRSpec(); ctx, eltype=Float64) isa Tomogram
+  @test Tomograph.solve(q, CGNRSpec()) isa Tomogram
 end

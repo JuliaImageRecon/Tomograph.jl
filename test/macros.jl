@@ -27,9 +27,9 @@ end
   end
   @test b isa Separable && separabledims(b, ctx) == (z=2, repetition=3)
   calls[] = 0
-  prob = TomographicProblem(xdom, b)
+  prob = TomographicProblem(xdom, b; storage=Vector{Float64})
   @test calls[] == 0                       # building the problem calls none of its functions
-  img = Tomograph.solve(prob, CGNRSpec(); ctx, eltype=Float64)
+  img = Tomograph.solve(prob, CGNRSpec())
   @test calls[] == 2                       # once per slice, not per (slice, repetition)
   # the name in the data
   b2 = @separable begin
@@ -50,7 +50,7 @@ end
     @separate repetition in 1:3
     DataTerm(A=operator(z, @context), b=S(data[:, z, repetition]))
   end
-  @test Tomograph.solve(TomographicProblem(xdom, b), CGNRSpec(); ctx, eltype=Float64) isa Tomogram
+  @test Tomograph.solve(TomographicProblem(xdom, b; storage=Vector{Float64}), CGNRSpec()) isa Tomogram
   @test expanderror(:(@separable begin
     S = @storage
     @separate z in 1:2
@@ -66,7 +66,7 @@ end
     DataTerm(A=Az, b=data[:, z, repetition])
   end
   @test separabledims(sliceblocks(data), ctx) == (z=2, repetition=3)
-  prob = @problem xdom penalties = [L2(1e-3)] begin
+  prob = @problem xdom storage = Vector{Float64} penalties = [L2(1e-3)] begin
     @separate z in 1:2
     Az = A(z)
     @separate repetition in 1:3

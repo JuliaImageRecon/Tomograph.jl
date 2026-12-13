@@ -40,8 +40,10 @@ images_figure(["z = $(axiscoords(volume, 3)[z]) mm" => truth[:, :, z] for z in 1
 # The domain of the unknown is the 3D grid, with its dimensions named `x`, `y` and `z`.
 # [`Separable`](@ref Tomograph.Separable) separates the problem along `z`. The function gives the
 # data term of subproblem `z`. It receives the number of the subproblem and a context, which says
-# what array type to build for and which this example doesn't need (see [Run on the GPU](@ref)). The
-# operator is the same for all slices, so we build it once, outside the function.
+# what array type to build for and which this example doesn't need (see [Run on the GPU](@ref)).
+# Because the problem only calls the function when it is solved, it can't see the data yet, so we
+# give their array type as `storage`. The operator is the same for all slices, so we build it once,
+# outside the function.
 #
 # Written as one system, the operator of the volume is block diagonal, with one block per slice.
 # Each block only connects the data of a slice to the image of that slice, which is why the slices
@@ -58,13 +60,12 @@ N = normalOperator(A)
 perslice = Separable(:z, nz) do z, ctx
   DataTerm(A=A, AHA=N, b=vec(data[z]))
 end
-problem = TomographicProblem(xdomain, perslice; penalties=[L2(1.0)])
+problem = TomographicProblem(xdomain, perslice; storage=Vector{Float32}, penalties=[L2(1.0)])
 
 # Each subproblem solves `min ‖A x_z − b_z‖² + λ ‖x_z‖²` for the values of its slice, and its
 # solution is written into its slice of the result:
 
-ctx = Context(Vector{Float32})
-reco = solve(problem, CGNRSpec(; iterations=30); ctx, eltype=Float32)
+reco = solve(problem, CGNRSpec(; iterations=30))
 summary(reco), norm(parent(reco) - truth) / norm(truth)
 
 #-
@@ -92,8 +93,8 @@ perslice = Separable(:z, nz) do z, ctx
   Az = JosephProjector(slice, parallel_beam(; angles=views(z), nu=192, nv=1, du=1.0))
   DataTerm(A=Az, AHA=normalOperator(Az), b=vec(scan_slice(Az, z)))
 end
-ownoperators = TomographicProblem(xdomain, perslice; penalties=[L2(1.0)])
-reco = solve(ownoperators, CGNRSpec(; iterations=30); ctx, eltype=Float32)
+ownoperators = TomographicProblem(xdomain, perslice; storage=Vector{Float32}, penalties=[L2(1.0)])
+reco = solve(ownoperators, CGNRSpec(; iterations=30))
 images_figure(["slice $z, $(length(views(z))) views" => parent(reco)[:, :, z] for z in 1:nz]; colorrange=(0, 0.4), px=200) #hide
 
 # The slices with 90 views are noisier and show faint streaks.
@@ -110,7 +111,7 @@ b3 = A3 * truth
 b3 .+= 0.01f0 * maximum(b3) .* randn(Float32, size(b3))
 whole = TomographicProblem(xdomain, DataTerm(A=A3, AHA=normalOperator(A3), b=vec(b3));
                              penalties=[L2(1.0)])
-reco3 = solve(whole, CGNRSpec(; iterations=30); ctx, eltype=Float32)
+reco3 = solve(whole, CGNRSpec(; iterations=30))
 norm(parent(reco3) - truth) / norm(truth)
 
 #-

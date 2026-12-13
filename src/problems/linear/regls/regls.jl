@@ -5,7 +5,7 @@ module RegLS
 
 import RegularizedLeastSquares, Tomograms
 const RLS = RegularizedLeastSquares
-using ..Tomograph: Context, storage, Subproblem, TomographicProblem, AbstractLinearSolverSpec, AbstractPenalty,
+using ..Tomograph: Context, Subproblem, TomographicProblem, AbstractLinearSolverSpec, AbstractPenalty,
                    Transformed, OnPart, L2, L1, TV, L21, Nuclear, LLR, PlugAndPlay, RealProjection, PositiveProjection,
                    Projection
 import ..Tomograph: check, init, solve!, isbackendterm, solverspec

@@ -70,10 +70,9 @@ LinearOperators.storage_type(::Union{WindowSum,AdjointWindowSum}) = Vector{Float
 grid = GridGeometry((64, 64); center=(0, 0))
 truth = slice_phantom(grid)
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
-ctx = Context(Vector{Float64})
 problem = TomographicProblem(xdomain, DataTerm(A=A, AHA=normalOperator(A), b=A * vec(truth));
                                penalties=[L2(1e-2)])
-onedirection = solve(problem, CGNRSpec(; iterations=100); ctx, eltype=Float64)
+onedirection = solve(problem, CGNRSpec(; iterations=100))
 nothing #hide
 
 # ## Wrapping it as a linear operator
@@ -89,7 +88,7 @@ L = linearoperator(A)
 T = LinearOperator(Float64, 64^2, 64^2, true, true, (y, x) -> copyto!(y, vec(permutedims(reshape(x, 64, 64)))))
 E = vcat(L, L * T)
 problem = TomographicProblem(xdomain, DataTerm(A=E, b=E * vec(truth)); penalties=[L2(1e-2)])
-twodirections = solve(problem, CGNRSpec(; iterations=100); ctx, eltype=Float64)
+twodirections = solve(problem, CGNRSpec(; iterations=100))
 images_figure(["phantom" => Tomogram(truth, grid), "sums along x" => onedirection, #hide
                "sums along x and y" => twodirections]; truth=Tomogram(truth, grid)) #hide
 

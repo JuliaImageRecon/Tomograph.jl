@@ -26,31 +26,37 @@ end
   @test sprint(show, xdom) == "JointDomain(particles: x, y, z, frame; background: coefficient, frame)"
   @test_throws ArgumentError JointDomain()
   @test_throws ArgumentError JointDomain(particles=particles, background=rand(3))
-  @test TomographicProblem(xdom, perframe) isa TomographicProblem
+  @test TomographicProblem(xdom, perframe; storage=Vector{Float64}) isa TomographicProblem
+  # built data give the storage of both parts
+  builtframes = Separable(:frame, [DataTerm(A=Float32.(G), b=Float32.(u[:, f])) for f in 1:L])
+  res = Tomograph.solve(TomographicProblem(xdom, builtframes), KaczmarzSpec(; iterations=2))
+  @test eltype(res.particles) == Float32 && eltype(res.background) == Float32
   # the separable dimension must be in every part
   nobg = JointDomain(particles=particles, background=BackgroundDomain((coefficient=1:K,)))
-  @test_throws ArgumentError TomographicProblem(nobg, perframe)
+  @test_throws ArgumentError TomographicProblem(nobg, perframe; storage=Vector{Float64})
   # sizes: the subproblem's unknown is both parts; checked when the subproblem is built
   onlyS = TomographicProblem(xdom, Separable(:frame, L) do f, ctx
     DataTerm(A=S, b=u[:, f])
-  end)
-  @test_throws DimensionMismatch Tomograph.solve(onlyS, KaczmarzSpec(); ctx, eltype=Float64)
+  end; storage=Vector{Float64})
+  @test_throws DimensionMismatch Tomograph.solve(onlyS, KaczmarzSpec())
   @test_throws DimensionMismatch TomographicProblem(xdom, Separable(:frame, DataTerm(A=S, b=u[:, 1]), L))
   # OnPart
   @test_throws ArgumentError OnPart(:particles, OnPart(:background, PositiveProjection()))
-  @test_throws ArgumentError TomographicProblem(xdom, perframe; constraints=[OnPart(:foreground, PositiveProjection())])
-  @test_throws ArgumentError TomographicProblem(xdom, perframe; penalties=[OnPart(:particles, PositiveProjection())])
+  @test_throws ArgumentError TomographicProblem(xdom, perframe; storage=Vector{Float64},
+                                                 constraints=[OnPart(:foreground, PositiveProjection())])
+  @test_throws ArgumentError TomographicProblem(xdom, perframe; storage=Vector{Float64},
+                                                 penalties=[OnPart(:particles, PositiveProjection())])
   @test_throws ArgumentError TomographicProblem(particles, Separable(:frame, L) do f, ctx
     DataTerm(A=S, b=u[:, f])
-  end; constraints=[OnPart(:particles, PositiveProjection())])
+  end; storage=Vector{Float64}, constraints=[OnPart(:particles, PositiveProjection())])
 end
 
 @testitem "JointDomain: background estimation" tags = [:joint] setup = [Background] begin
   λ, β = 0.1, 2.0
-  prob = TomographicProblem(xdom, perframe;
+  prob = TomographicProblem(xdom, perframe; storage=Vector{Float64},
                               penalties=[OnPart(:particles, L2(λ)), OnPart(:background, L2(β))],
                               constraints=[OnPart(:particles, PositiveProjection())])
-  res = Tomograph.solve(prob, KaczmarzSpec(; iterations=20); ctx, eltype=Float64)
+  res = Tomograph.solve(prob, KaczmarzSpec(; iterations=20))
   @test keys(res) == (:particles, :background)
   @test res.particles isa Tomogram && Tomograms.domain(res.particles) == particles
   @test size(res.background) == (K, L)
@@ -65,10 +71,10 @@ end
   end
   @test all(>=(0), parent(res.particles))
   # CGNR takes one weight only
-  @test_throws ArgumentError Tomograph.solve(prob, CGNRSpec(); ctx, eltype=Float64)
+  @test_throws ArgumentError Tomograph.solve(prob, CGNRSpec())
   # with one weight for both parts, CGNR solves it
-  same = TomographicProblem(xdom, perframe; penalties=[L2(λ)])
-  @test Tomograph.solve(same, CGNRSpec(); ctx, eltype=Float64) isa NamedTuple
+  same = TomographicProblem(xdom, perframe; storage=Vector{Float64}, penalties=[L2(λ)])
+  @test Tomograph.solve(same, CGNRSpec()) isa NamedTuple
 end
 
 @testitem "JointDomain: temporal regularization" tags = [:joint] setup = [Background] begin
@@ -82,7 +88,7 @@ end
   prob = TomographicProblem(JointDomain(particles=keyframes, background=bg), DataTerm(A=T, b=y);
                               penalties=[OnPart(:particles, L2(0.1)), OnPart(:background, L2(1.0))],
                               constraints=[OnPart(:particles, PositiveProjection())])
-  res = Tomograph.solve(prob, KaczmarzSpec(; iterations=10); ctx, eltype=Float64)
+  res = Tomograph.solve(prob, KaczmarzSpec(; iterations=10))
   w = vcat(fill(0.1, N * J), fill(1.0, K * Γ))
   mask = vcat(trues(N * J), falses(K * Γ))
   x = solve!(Kaczmarz(T; reg=[L2Regularization(w), MaskedRegularization(PositiveRegularization(), mask)],
@@ -95,17 +101,17 @@ end
 @testitem "Terms of the backend" tags = [:joint] setup = [Background] begin
   # a backend term passes through, also restricted to a part; RealProjection
   λ = 0.1
-  prob = TomographicProblem(xdom, perframe; penalties=[L2(λ)],
+  prob = TomographicProblem(xdom, perframe; storage=Vector{Float64}, penalties=[L2(λ)],
                               constraints=[OnPart(:particles, PositiveRegularization()), RealProjection()])
-  res = Tomograph.solve(prob, KaczmarzSpec(; iterations=20); ctx, eltype=Float64)
+  res = Tomograph.solve(prob, KaczmarzSpec(; iterations=20))
   mask = vcat(trues(N), falses(K))
   x = solve!(Kaczmarz(G; reg=[L2Regularization(λ), MaskedRegularization(PositiveRegularization(), mask),
                               RealRegularization()], iterations=20), u[:, 1])
   @test vec(parent(res.particles)[:, :, :, 1]) ≈ x[1:N]
-  @test_throws ArgumentError TomographicProblem(xdom, perframe; penalties=[rand(3)])
+  @test_throws ArgumentError TomographicProblem(xdom, perframe; storage=Vector{Float64}, penalties=[rand(3)])
   # the normalization of the spec is passed on
   spec = KaczmarzSpec(; iterations=20, normalizeReg=SystemMatrixBasedNormalization())
-  res2 = Tomograph.solve(TomographicProblem(xdom, perframe; penalties=[L2(λ)]), spec; ctx, eltype=Float64)
+  res2 = Tomograph.solve(TomographicProblem(xdom, perframe; storage=Vector{Float64}, penalties=[L2(λ)]), spec)
   y = solve!(Kaczmarz(G; reg=[L2Regularization(λ)], normalizeReg=SystemMatrixBasedNormalization(), iterations=20), u[:, 1])
   @test vec(parent(res2.particles)[:, :, :, 1]) ≈ y[1:N]
 end

@@ -22,10 +22,11 @@ nothing #hide
 #
 # Each `@separate` line separates the problem along a dimension of the domain, named as in the
 # domain. Its range is always `1:n`, the numbers of the subproblems. The statements after it run
-# once per subproblem of that dimension.
-# The operator is built once per slice and shared by both repetitions:
+# once per subproblem of that dimension. The keywords before the body are those of
+# `TomographicProblem`; `storage` is required, since the data are only built when the problem is
+# solved. The operator is built once per slice and shared by both repetitions:
 
-problem = @problem xdomain penalties = [L2(1e-6)] begin
+problem = @problem xdomain storage = Vector{Float64} penalties = [L2(1e-6)] begin
   @separate z in 1:nz
   E = encoding(z)
   @separate repetition in 1:nrep
@@ -36,7 +37,7 @@ end
 # subproblem:
 
 calls[] = 0
-reco = solve(problem, CGNRSpec(; iterations=20); ctx=Context(Vector{Float64}), eltype=Float64)
+reco = solve(problem, CGNRSpec(; iterations=20))
 calls[], parent(reco)[1, 1, :, :]
 
 # The output shows three calls of `encoding` for six subproblems, and the value of pixel (1, 1) of
@@ -60,8 +61,8 @@ separable
 
 # ## Using the storage type and helper functions
 #
-# `@storage` is the storage type of the context passed to `solve`, for building operators and data
-# on the right device. It is available after the first `@separate`. Helper functions receive
+# `@storage` is the storage type of the context, the problem's `storage`, for building operators and
+# data on the right device. It is available after the first `@separate`. Helper functions receive
 # the context with `@context` and may use `@storage` themselves:
 
 function devicedata(z, r, @context)
@@ -85,7 +86,7 @@ problem = TomographicProblem(xdomain, Separable(:z, nz) do z, ctx
   Separable(:repetition, nrep) do repetition, ctx
     DataTerm(A=E, b=E * fill(Float64(10z + repetition), 16))
   end
-end; penalties=[L2(1e-6)])
+end; storage=Vector{Float64}, penalties=[L2(1e-6)])
 
 # When every subproblem has the same term, `Separable(:repetition, term, nrep)` shares one term
 # without a function; when the terms exist already, `Separable(:repetition, [term1, term2])` takes

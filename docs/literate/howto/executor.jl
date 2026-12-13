@@ -20,9 +20,10 @@ nothing #hide
 #   For all other dimensions, `solve` runs the subproblems in order itself.
 # * For a dimension in `paralleldims`, `solve` calls
 #   [`foreachsubproblem(f, executor, ks, ctx)`](@ref Tomograph.foreachsubproblem). `ks` are the
-#   numbers of the subproblems along that dimension, and the executor has to call `f(k, worker)`
-#   once for each of them, in any order and on any task. `f` builds the subproblem (and the
-#   subproblems inside it), solves it and writes the result into its place.
+#   numbers of the subproblems along that dimension, `ctx` the problem's context (or that of the
+#   worker of an outer dimension), and the executor has to call `f(k, worker)` once for each of
+#   them, in any order and on any task. `f` builds the subproblem (and the subproblems inside it),
+#   solves it and writes the result into its place.
 #
 # A [`Worker`](@ref Tomograph.Worker) is a number and a [`Context`](@ref Tomograph.Context). The
 # subproblems that `f` builds for a worker get the worker's context, so a function reads from it
@@ -54,7 +55,7 @@ perframe = Separable(:frame, 12) do f, ctx
   yield()
   DataTerm(A=A, b=fill(Float64(f), 64))
 end
-problem = TomographicProblem(xdomain, perframe; penalties=[L2(1e-9)])
+problem = TomographicProblem(xdomain, perframe; storage=Vector{Float64}, penalties=[L2(1e-9)])
 spec = CGNRSpec(; iterations=5)
 nothing #hide
 
@@ -95,7 +96,7 @@ function withworker(f, ::TwoDevices, w::Worker)
   f()
 end
 
-reco = solve(problem, spec; ctx=Context(Vector{Float64}), eltype=Float64, executor=TwoDevices((:frame,)))
+reco = solve(problem, spec; executor=TwoDevices((:frame,)))
 close(started)
 sort!(collect(started))
 
@@ -129,8 +130,9 @@ end
 perframe = Separable(:frame, 3) do f, ctx
   DataTerm(A=A, b=fill(Float64(f), 64))
 end
-problem = TomographicProblem(ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2), frame=1:3)), perframe)
-solve(problem, spec; ctx=Context(Vector{Float64}), eltype=Float64, executor=Report(:frame));
+problem = TomographicProblem(ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2), frame=1:3)), perframe;
+                             storage=Vector{Float64})
+solve(problem, spec; executor=Report(:frame));
 nothing #hide
 
 # ## What every executor must do

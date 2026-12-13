@@ -11,8 +11,7 @@
   # solves with Tomograph and with RegularizedLeastSquares directly, from the same seed
   function compare(spec, solver; term=DataTerm(A=A, b=b), data=b, penalties=(), constraints=(), image=identity)
     Random.seed!(3)
-    x = vec(parent(Tomograph.solve(TomographicProblem(xdom, term; penalties, constraints), spec; ctx,
-                                   eltype=Float64)))
+    x = vec(parent(Tomograph.solve(TomographicProblem(xdom, term; penalties, constraints), spec)))
     Random.seed!(3)
     y = image(solve!(solver, data))
     isapprox(x, y; rtol=1e-8)
@@ -59,7 +58,7 @@ end
 
 @testitem "Solvers: what the specs check" tags = [:solvers] setup = [Solvers] begin
   solveit(spec; term=DataTerm(A=A, b=b), kwargs...) =
-    Tomograph.solve(TomographicProblem(xdom, term; kwargs...), spec; ctx, eltype=Float64)
+    Tomograph.solve(TomographicProblem(xdom, term; kwargs...), spec)
   @test solveit(ADMMSpec(); penalties=[L1(1e-3), Transformed(W, L1(1e-3)), L2(1.0)]) isa
         Tomogram
   @test_throws "allows 1 penalties" solveit(OSSARTSpec(); penalties=[L1(1.0), L2(1.0)])
@@ -76,8 +75,7 @@ end
   x0 = rand(n)
   @test compare(KaczmarzSpec(; iterations=1), Kaczmarz(A; iterations=1); term=DataTerm(A=A, b=b, x0=x0)) == false
   Random.seed!(3)
-  x = vec(parent(Tomograph.solve(TomographicProblem(xdom, DataTerm(A=A, b=b, x0=x0)), KaczmarzSpec(; iterations=1);
-                                 ctx, eltype=Float64)))
+  x = vec(parent(Tomograph.solve(TomographicProblem(xdom, DataTerm(A=A, b=b, x0=x0)), KaczmarzSpec(; iterations=1))))
   @test x ≈ solve!(Kaczmarz(A; iterations=1), b; x0)
   @test_throws "x0 has 3 values" DataTerm(A=A, b=b, x0=rand(3))
   # a callback per subproblem, made for its index
@@ -88,7 +86,7 @@ end
   made = Dict{Any,StoreConvergenceCallback}()
   lk = ReentrantLock()
   factory(i) = lock(() -> (made[i] = StoreConvergenceCallback()), lk)
-  Tomograph.solve(TomographicProblem(xdom2, subproblems), CGNRSpec(; iterations=4); ctx, eltype=Float64,
+  Tomograph.solve(TomographicProblem(xdom2, subproblems; storage=Vector{Float64}), CGNRSpec(; iterations=4);
                   callbacks=factory)
   @test sort(collect(keys(made)); by=i -> i.frame) == [(frame=1,), (frame=2,), (frame=3,)]
   @test all(cb -> length(cb.convMeas[:residual]) == 5, values(made))

@@ -22,7 +22,7 @@ perslice = Separable(:z, nz) do z, ctx
   DataTerm(A=A, AHA=normalOperator(A), b=vec(A * truth[:, :, z]))
 end
 xdomain = ImageDomain(volume; axes=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3)))
-problem = TomographicProblem(xdomain, perslice; penalties=[L2(1.0)])
+problem = TomographicProblem(xdomain, perslice; storage=Vector{Float32}, penalties=[L2(1.0)])
 nothing #hide
 
 # ## Tracking each subproblem
@@ -37,7 +37,7 @@ function track(i)
   convergence[i] = cb
   cb
 end
-solve(problem, CGNRSpec(; iterations=8); ctx=Context(Vector{Float32}), eltype=Float32, callbacks=track)
+solve(problem, CGNRSpec(; iterations=8); callbacks=track)
 [i.z => round.(cb.convMeas[:residual][1:4]; sigdigits=3) for (i, cb) in sort(collect(convergence); by=first)]
 
 # Each entry is a slice with the residuals of its first iterations. Instead of a callback object,

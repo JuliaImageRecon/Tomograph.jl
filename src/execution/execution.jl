@@ -37,8 +37,8 @@ paralleldims(::AbstractExecutor) = ()
 
 The workers of the default [`foreachsubproblem`](@ref), each with the context its subproblems are
 built for. Called for every parallel dimension that is reached, also nested inside a worker of an
-outer parallel dimension, with the context of that level (`solve`'s or the outer worker's). Default: one worker with
-`ctx`.
+outer parallel dimension, with the context of that level (the problem's or the outer worker's).
+Default: one worker with `ctx`.
 """
 workers(::AbstractExecutor, ctx::Context) = [Worker(1, ctx)]
 
@@ -54,7 +54,7 @@ withworker(f, ::AbstractExecutor, ::Worker) = f()
     foreachsubproblem(f, executor, ks, ctx)
 
 Runs the subproblems of one parallel dimension. `ks` are their numbers `1:n`, `ctx` the context of
-the level (`solve`'s, or the worker's of an outer parallel dimension). The executor must call
+the level (the problem's, or the worker's of an outer parallel dimension). The executor must call
 `f(k, worker)` exactly once for every `k`, in any order and on any task, and return only when all
 are done. `f` builds the subproblem, solves it and writes its solution; with a further parallel
 dimension inside, `f` calls `foreachsubproblem` again. If a call throws, no new ones may start and
@@ -127,7 +127,7 @@ Runs the subproblems of the dimensions `dims` (a name or a tuple of names) in pa
 OhMyThreads.jl, on the threads Julia was started with (`julia --threads=N`). See
 [`paralleldims`](@ref) for what naming a dimension requires. `scheduler` is an OhMyThreads scheduler or
 its name (`:dynamic`, `:static`, `:greedy`, ...), by default OhMyThreads' default. All subproblems share
-the context of `solve`. The first error stops the remaining subproblems and is rethrown.
+the context of the problem. The first error stops the remaining subproblems and is rethrown.
 """
 struct Threaded{S} <: AbstractExecutor
   dims::Tuple{Vararg{Symbol}}
@@ -164,26 +164,26 @@ end
     Tomograph.allocate(T, domain)
 
 The array the solution on `domain` (a part of the unknown) is written to: a `Tomogram` for an
-`ImageDomain`, a zero `Array` of `size(domain)` for other domains. A modality may add a method for its
+`ImageDomain`, a zero `Array` of `size(domain)` for other domains. `T` is the element type of the
+problem's context, see [`solve`](@ref). A modality may add a method for its
 own domain; the result must have an array in the domain's memory order as its `parent`.
 """
 allocate(::Type{T}, d::ImageDomain) where {T} = similar(Array{T}, d)
 allocate(::Type{T}, d::AbstractDomain) where {T} = zeros(T, size(d))
 
 """
-    solve(problem, spec; ctx, eltype=ComplexF64, executor=Serial(), callbacks=nothing)
+    solve(problem, spec; executor=Serial(), callbacks=nothing)
 
 Solves the problem with the solver of `spec`, subproblem by subproblem. Returns the solution on the domain of
 the unknown (a `Tomogram` for an `ImageDomain`, see [`Tomograph.allocate`](@ref)), or for a
 [`JointDomain`](@ref) a `NamedTuple` with one per part. Before any subproblem is built, the backend
 checks that its solver accepts the problem ([`check`](@ref)).
 
-`ctx` is the [`Context`](@ref) the subproblems are built for, for example
-`Context(Vector{Float32})`; the functions of a [`Separable`](@ref) receive it, or the context of the
-worker that runs them. `eltype` is the element type of the result:
-the default `ComplexF64` suits complex data such as MRI's; real problems such as CT pass `Float32` or
-`Float64`. A complex solution can't be written into a real result. The loops follow the nesting of the
-subproblems: an outer subproblem is built once for all of its inner ones. The `executor` runs the
+The functions of a [`Separable`](@ref) receive the [`Context`](@ref) of the problem (see the
+`storage` of [`TomographicProblem`](@ref)), or the context of the worker that runs them. The result
+has the element type of the problem's storage; a solution with a wider element type, such as a
+complex one for real storage, is an error. The loops follow the nesting of the subproblems: an
+outer subproblem is built once for all of its inner ones. The `executor` runs the
 subproblems of the dimensions it names in parallel ([`paralleldims`](@ref)); the others run in order.
 
 `callbacks` is a function that gives the callbacks of the solver backend for one subproblem:
@@ -192,10 +192,10 @@ in the task that solves it, and passes the result to the solver (for Regularized
 callback or a vector of callbacks `(solver, iteration) -> ...`). With a parallel executor, the
 function may run in several tasks at once.
 """
-function solve(p::AbstractInverseProblem, spec; ctx::Context, eltype::Type=ComplexF64,
-               executor::AbstractExecutor=Serial(), callbacks=nothing)
+function solve(p::AbstractInverseProblem, spec; executor::AbstractExecutor=Serial(), callbacks=nothing)
   check(p, spec)
-  out = map(d -> allocate(eltype, d), partsof(p.xdomain))
+  ctx = p.context
+  out = map(d -> allocate(eltype(ctx), d), partsof(p.xdomain))
   run!(out, p, spec, p.data, NamedTuple(), ctx, executor, callbacks)
   p.xdomain isa JointDomain ? out : out[1]
 end
@@ -226,6 +226,9 @@ end
 # writes the flat solution of one subproblem into the result of a part: the dimensions not in i, in
 # domain order
 function writesubproblem!(img, xdomain, i::NamedTuple, x::AbstractVector)
+  S, T = eltype(parent(img)), eltype(x)
+  promote_type(S, T) == S || throw(ArgumentError("subproblem $i: the solution has element type $T, but the " *
+                                                 "storage of the problem has $S"))
   names = Tomograms.dims(xdomain)
   idx = map(n -> haskey(i, n) ? i[n] : Colon(), names)
   v = view(parent(img), idx...)

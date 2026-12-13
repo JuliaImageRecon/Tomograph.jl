@@ -47,7 +47,9 @@ end
     @problem xdomain [keyword = value ...] begin ... end
 
 `TomographicProblem(xdomain, @separable(begin ... end); keyword = value ...)`: the body is that of
-[`@separable`](@ref), the keywords those of [`TomographicProblem`](@ref) (`penalties`, `constraints`).
+[`@separable`](@ref), the keywords those of [`TomographicProblem`](@ref) (`storage`, `penalties`,
+`constraints`). A body with `@separate` generates its data terms, so it needs `storage`:
+`@problem xdomain storage = Vector{Float32} begin ... end`.
 """
 macro problem(xdomain, args...)
   isempty(args) && throw(ArgumentError("@problem needs a body: @problem xdomain [keywords] begin ... end"))

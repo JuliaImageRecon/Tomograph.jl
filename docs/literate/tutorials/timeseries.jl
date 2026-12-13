@@ -69,9 +69,8 @@ perframe = Separable(:time, nt) do t, ctx
   E = encoding(t)
   DataTerm(A=E, AHA=normalOperator(E), b=data[t])
 end
-problem = TomographicProblem(xdomain, perframe; penalties=[L2(λ)])
-ctx = Context(Vector{ComplexF64})
-reco = solve(problem, CGNRSpec(; iterations); ctx)
+problem = TomographicProblem(xdomain, perframe; storage=Vector{ComplexF64}, penalties=[L2(λ)])
+reco = solve(problem, CGNRSpec(; iterations))
 parent(reco) ≈ result
 
 # The result is the same as the loop's. The frames show texture from the undersampling, even though
@@ -101,12 +100,12 @@ Tomograms.axis(reco, :time)
 # The lines after it run once per frame, and the last expression is the data term. The macro expands
 # to the constructors above.
 
-problem = @problem xdomain penalties = [L2(λ)] begin
+problem = @problem xdomain storage = Vector{ComplexF64} penalties = [L2(λ)] begin
   @separate time in 1:nt
   E = encoding(time)
   DataTerm(A=E, AHA=normalOperator(E), b=data[time])
 end
-parent(solve(problem, CGNRSpec(; iterations); ctx)) ≈ result
+parent(solve(problem, CGNRSpec(; iterations))) ≈ result
 
 # `Separable` nests like loops. `@separate z in 1:nz` before `@separate time in 1:nt` would
 # separate a stack of slices first and share what is computed per slice among its frames. [Write

@@ -11,8 +11,8 @@ grid = GridGeometry((4, 4))
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2), frame=1:3))
 builds = Ref(0)
 operator() = (builds[] += 1; Matrix(1.0I, 16, 16))
-solveit(perframe) = solve(TomographicProblem(xdomain, perframe; penalties=[L2(1e-6)]), CGNRSpec();
-                          ctx=Context(Vector{Float64}), eltype=Float64)
+solveit(perframe) = solve(TomographicProblem(xdomain, perframe; storage=Vector{Float64}, penalties=[L2(1e-6)]),
+                          CGNRSpec())
 nothing #hide
 
 # ## Sharing one operator
@@ -65,7 +65,7 @@ builds[]
 # perframe = Separable(:frame, 3) do f, ctx
 #   DataTerm(A=pertask[], b=fill(Float64(f), 16))
 # end
-# solve(problem, spec; ctx, executor=Threaded(dims=:frame))
+# solve(problem, spec; executor=Threaded(dims=:frame))
 # ```
 #
 # With `Threaded`, a task solves several subproblems one after another, so its operator is used by

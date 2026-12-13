@@ -2,8 +2,8 @@
 #
 # Tomograph doesn't move data to a device. The operators and the data of a subproblem live where the
 # function of the `Separable` puts them, and the solver backend computes where they are. To run on
-# a GPU, the function builds them there. The [`Context`](@ref Tomograph.Context) passed to `solve`
-# carries the storage type, and the function reads it.
+# a GPU, the function builds them there. The problem's `storage` names the array type, and the
+# function reads it from the [`Context`](@ref Tomograph.Context) it receives.
 #
 # This page shows the code for an NVIDIA GPU with CUDA.jl. The documentation is built without a
 # GPU, so it runs the same code with CPU arrays; only the line that chooses the array type
@@ -26,9 +26,10 @@ nothing #hide
 #
 # ## Building operators and data on the device
 #
-# We use a stack of slices as in [Reconstruct a Stack of Slices](@ref). The context holds the
-# vector type of the device. A function reads it with `storage(ctx)` and builds its operator
-# and data there. The projector of CTOperators.jl takes the array type as `storage`:
+# We use a stack of slices as in [Reconstruct a Stack of Slices](@ref). The problem's `storage` is
+# the vector type of the device, and the context holds it. A function reads it with `storage(ctx)`
+# and builds its operator and data there. The projector of CTOperators.jl takes the array type as
+# `storage`:
 
 n, nz = 128, 2
 volume = GridGeometry((n, n, nz); spacing=(1.0, 1.0, 8.0), center=(0, 0, 0))
@@ -43,7 +44,7 @@ perslice = Separable(:z, nz) do z, ctx
   DataTerm(A=A, AHA=normalOperator(A), b=convert(S, vec(sinograms[z])))
 end
 xdomain = ImageDomain(volume; axes=(x=GridAxis(1), y=GridAxis(2), z=GridAxis(3)))
-problem = TomographicProblem(xdomain, perslice; penalties=[L2(1.0)])
+problem = TomographicProblem(xdomain, perslice; storage=gpu{Float32,1}, penalties=[L2(1.0)])
 nothing #hide
 
 # ## Solving on the device
@@ -51,8 +52,7 @@ nothing #hide
 # The context is passed to every call of the function. The solver then computes with the arrays it
 # built:
 
-ctx = Context(gpu{Float32,1})
-reco = solve(problem, CGNRSpec(; iterations=30); ctx, eltype=Float32)
+reco = solve(problem, CGNRSpec(; iterations=30))
 summary(reco)
 
 # The solution of each subproblem is computed on the device and copied to the host, into the result.

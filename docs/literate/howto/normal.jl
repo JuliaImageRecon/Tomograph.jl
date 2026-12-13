@@ -23,7 +23,6 @@ n = 64
 grid = GridGeometry((n, n); center=(0, 0))
 truth = Float32.(slice_phantom(grid))
 xdomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
-ctx = Context(Vector{Float32})
 A = JosephProjector(grid, parallel_beam(; angles=range(0, pi, 361)[1:360], nu=96, nv=1, du=1.0))
 b = vec(A * truth)
 length(b), n^2
@@ -37,13 +36,13 @@ length(b), n^2
 
 AHA, AHb = normalOperator(A), adjoint(A) * b
 problem = TomographicProblem(xdomain, DataTerm(AHA=AHA, AHb=vec(AHb)); penalties=[L2(1.0)])
-normal = solve(problem, CGNRSpec(; iterations=30); ctx, eltype=Float32)
+normal = solve(problem, CGNRSpec(; iterations=30))
 nothing #hide
 
 # The same with `A` and `b`:
 
 full = solve(TomographicProblem(xdomain, DataTerm(A=A, AHA=AHA, b=b); penalties=[L2(1.0)]),
-                       CGNRSpec(; iterations=30); ctx, eltype=Float32)
+                       CGNRSpec(; iterations=30))
 images_figure(["from A and b" => full, "from A'A and A'b" => normal]; truth=Tomogram(truth, grid)) #hide
 
 # ## Keeping the rows for Kaczmarz
@@ -52,7 +51,7 @@ images_figure(["from A and b" => full, "from A'A and A'b" => normal]; truth=Tomo
 # backend throws an error when the subproblem is set up:
 
 try
-  solve(problem, KaczmarzSpec(; iterations=5); ctx, eltype=Float32)
+  solve(problem, KaczmarzSpec(; iterations=5))
 catch err
   sprint(showerror, err)
 end

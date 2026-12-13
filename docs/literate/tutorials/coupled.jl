@@ -49,9 +49,8 @@ coildomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2), coil=Categori
 percoil = Separable(:coil, nc) do c, ctx
   DataTerm(A=S * F, b=data[c])
 end
-ctx = Context(Vector{ComplexF64})
-separate = TomographicProblem(coildomain, percoil; penalties=[L2(1e-3)])
-coilimages = solve(separate, CGNRSpec(; iterations=20); ctx)
+separate = TomographicProblem(coildomain, percoil; storage=Vector{ComplexF64}, penalties=[L2(1e-3)])
+coilimages = solve(separate, CGNRSpec(; iterations=20))
 rss(images) = sqrt.(dropdims(sum(abs2, images; dims=3); dims=3))
 combined = rss(parent(coilimages)) ./ rss(cat(sensitivities...; dims=3))
 images_figure(["coil image $c" => Tomogram(abs.(parent(coilimages)[:, :, c]), grid) for c in 1:nc]; #hide
@@ -80,7 +79,7 @@ E = vcat([coil(c) for c in 1:nc]...)
 imagedomain = ImageDomain(grid; axes=(x=GridAxis(1), y=GridAxis(2)))
 problem = TomographicProblem(imagedomain, DataTerm(A=E, AHA=normalOperator(E), b=vcat(data...));
                                penalties=[L2(1e-3)])
-reco = solve(problem, CGNRSpec(; iterations=20); ctx)
+reco = solve(problem, CGNRSpec(; iterations=20))
 images_figure(["phantom" => Tomogram(truth, grid), "coils one by one" => Tomogram(combined, grid), #hide
                "coils together" => reco]; truth=Tomogram(truth, grid), colorrange=(0, 0.6), px=230) #hide
 

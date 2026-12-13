@@ -19,9 +19,8 @@ grid = GridGeometry((4, 3))
 A = randn(40, 24)
 truth = randn(2, 4, 3)          # in the operator's order: frame, x, y
 b = A * vec(truth)
-ctx = Context(Vector{Float64})
 solveit(xdomain, A) = solve(TomographicProblem(xdomain, DataTerm(A=A, b=b)),
-                                      CGNRSpec(; iterations=50); ctx, eltype=Float64)
+                                      CGNRSpec(; iterations=50))
 nothing #hide
 
 # ## Naming the dimensions in the operator's order
