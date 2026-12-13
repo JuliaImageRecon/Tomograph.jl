@@ -127,3 +127,67 @@ end
                                                                                                    nested)
   @test storage(TomographicProblem(nesteddomain, nested; storage=Vector{Float64}).context) == Vector{Float64}
 end
+
+@testitem "Execution: terms built by a function, per subproblem and for its context" tags = [:execution] setup = [Executors] begin
+  using Tomograph: Threaded, Transformed, FISTASpec, PositiveProjection
+  # a transform with a buffer, which must not be shared by parallel subproblems
+  struct Buffered
+    buffer::Vector{Float64}
+  end
+  Base.size(::Buffered, d) = 4
+  Base.size(::Buffered) = (4, 4)
+  Base.eltype(::Buffered) = Float64
+  Base.:*(W::Buffered, x::AbstractVector) = (W.buffer .= x; copy(W.buffer))
+  Base.adjoint(W::Buffered) = W
+  calls = Threads.Atomic{Int}(0)
+  built = Channel{Buffered}(16)
+  function penalties(c)
+    @test c isa Context
+    Threads.atomic_add!(calls, 1)
+    W = Buffered(zeros(4))
+    put!(built, W)
+    [Transformed(W, L1(1e-3))]
+  end
+  p = TomographicProblem(xdomain, frames(); storage=Vector{Float64}, penalties, constraints=c -> [PositiveProjection()])
+  # building the problem checks the terms once
+  @test calls[] == 1
+  @test occursin("(built per subproblem)", repr(MIME("text/plain"), p))
+  spec = FISTASpec(; iterations=5)
+  serial = Tomograph.solve(p, spec)
+  @test calls[] == 7
+  threaded = Tomograph.solve(p, spec; executor=Threaded(dims=:frame))
+  @test calls[] == 13
+  @test parent(threaded) ≈ parent(serial)
+  # each subproblem got its own transform
+  close(built)
+  @test length(unique(objectid, collect(built))) == 13
+end
+
+@testitem "Execution: terms built by a function get the context of the worker" tags = [:execution] setup = [Executors] begin
+  struct Float32Workers <: AbstractExecutor end
+  paralleldims(::Float32Workers) = (:frame,)
+  workers(::Float32Workers, ctx::Context) = [Worker(1, Context(Vector{Float32})), Worker(2, Context(Vector{Float32}))]
+  seen = Channel{Type}(16)
+  penalties(c) = (put!(seen, Tomograph.storage(c)); [L2(1e-9)])
+  p = TomographicProblem(xdomain, frames(); storage=Vector{Float64}, penalties)
+  Tomograph.solve(p, CGNRSpec(; iterations=5); executor=Float32Workers())
+  close(seen)
+  # the problem's context to check them, then the workers' contexts
+  @test collect(seen) == [Vector{Float64}; fill(Vector{Float32}, 6)]
+end
+
+@testitem "Execution: terms built by a function must keep their kinds" tags = [:execution] setup = [Executors] begin
+  using Tomograph: PositiveProjection, RealProjection, FISTASpec
+  n = Ref(0)
+  changing(c) = (n[] += 1; n[] == 1 ? [L2(1e-9)] : [L1(1e-9)])
+  p = TomographicProblem(xdomain, frames(); storage=Vector{Float64}, penalties=changing)
+  @test_throws "the function of the penalties gave L1, but for the problem L2" Tomograph.solve(p, FISTASpec())
+  # the result is a list of terms, and its terms are checked like given ones
+  @test_throws "penalties are a list of terms" TomographicProblem(xdomain, frames(); storage=Vector{Float64},
+                                                                  penalties=c -> L2(1.0))
+  @test_throws "is not a constraint" TomographicProblem(xdomain, frames(); storage=Vector{Float64},
+                                                        constraints=c -> [L2(1.0)])
+  # the solver is checked against the terms built for the problem
+  @test_throws "use FISTASpec" TomographicProblem(xdomain, frames(); storage=Vector{Float64}, penalties=c -> [L1(1.0)]) |>
+                               p -> Tomograph.solve(p, CGNRSpec())
+end

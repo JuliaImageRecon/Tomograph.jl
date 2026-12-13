@@ -207,3 +207,8 @@ Base.show(io::IO, t::L21) = print(io, "L21(", t.lambda, "; dims=", t.dims, ")")
 Base.show(io::IO, t::Nuclear) = print(io, "Nuclear(", t.lambda, "; dims=", t.dims, ")")
 Base.show(io::IO, t::LLR) = print(io, "LLR(", t.lambda, "; block=", t.block, ")")
 Base.show(io::IO, t::PlugAndPlay) = print(io, "PlugAndPlay(", t.lambda, ")")
+
+# the kind of a term: its type without the parameters, with the kind of the term it wraps
+termkind(q) = string(nameof(typeof(q)))
+termkind(q::Transformed) = "Transformed(" * termkind(q.term) * ")"
+termkind(q::OnPart) = "OnPart(" * termkind(q.term) * ", " * join(q.part, ", ") * ")"

@@ -84,7 +84,11 @@ images_figure(["t = $(t / 4) s" => abs.(parent(threaded)[:, :, t + 1]) for t in 
 #
 # The second version still shares `A`. That is safe only if a product with `A` keeps nothing
 # between calls; the package that provides `A` has to say so.
-# [Share or Copy Operators Across Subproblems](@ref) has more on this.
+#
+# The same holds for the penalties: all subproblems share the operator of a `Transformed` penalty,
+# such as a wavelet transform with buffers. Given as a function of the context,
+# `penalties = ctx -> [Transformed(W(), L1(1e-3))]`, the penalties are built per subproblem instead.
+# [Share or Copy Operators Across Subproblems](@ref) has more on both.
 #
 # ## When threads help
 #

@@ -27,7 +27,8 @@ end
 The names of the dimensions whose subproblems the executor may run in parallel, as a tuple of
 `Symbol`s. They are the names in the unknown (the `z` of `:z => :slice`). Only name a dimension if
 everything the functions of its [`Separable`](@ref) use without building it themselves (a captured
-operator, a buffer) is safe to use from several tasks at once. [`solve`](@ref) throws if the
+operator, a buffer), and every object in the penalties and constraints given as a list (see
+[`TomographicProblem`](@ref)), is safe to use from several tasks at once. [`solve`](@ref) throws if the
 problem does not separate along a named dimension.
 """
 paralleldims(::AbstractExecutor) = ()

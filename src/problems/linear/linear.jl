@@ -112,7 +112,8 @@ function solvesubproblem!(out, p::TomographicProblem, spec::AbstractLinearSolver
   checksubproblem(t, p.xdomain, i, "subproblem $i")
   parts = partsof(p.xdomain)
   shapes = subshapes(parts, keys(i))
-  sp = Subproblem(t, p.penalties, p.constraints, partranges(shapes), shapes)
+  penalties, constraints = subproblemterms(p, ctx, i)
+  sp = Subproblem(t, penalties, constraints, partranges(shapes), shapes)
   x = solve!(init(sp, spec; ctx); callbacks=callbacks === nothing ? nothing : callbacks(i))
   x = t.basis === nothing ? x : t.basis * x
   # the result lives in host memory: copy a solution from a device once

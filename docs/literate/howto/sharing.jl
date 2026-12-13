@@ -70,3 +70,34 @@ builds[]
 #
 # With `Threaded`, a task solves several subproblems one after another, so its operator is used by
 # one subproblem at a time.
+#
+# ## Operators in penalties and constraints
+#
+# The penalties and constraints belong to the whole problem. Given as a list, every subproblem uses
+# the same objects, also the operator of a [`Transformed`](@ref Tomograph.Transformed) penalty, the
+# model of [`PlugAndPlay`](@ref Tomograph.PlugAndPlay) and the function of a
+# [`Projection`](@ref Tomograph.Projection). In parallel subproblems, these must be safe to use from
+# several tasks at once, as a captured operator must. Penalties that hold only numbers, such as
+# `L1(1e-3)` or `TV(1e-3)`, are always safe: the solver builds what it needs from them for each
+# subproblem.
+#
+# Given instead as a function of the [`Context`](@ref Tomograph.Context), the penalties are built
+# for every subproblem, in its task and for the context it is built for, for example on the device
+# of a worker. Building the problem calls the function once more, to check the penalties:
+
+builds[] = 0
+transformed(ctx) = [Transformed(operator(), L1(1e-6))]
+solve(TomographicProblem(xdomain, Separable(:frame, 3) do f, ctx
+        DataTerm(A=Matrix(1.0I, 16, 16), b=fill(Float64(f), 16))
+      end; storage=Vector{Float64}, penalties=transformed), FISTASpec(; iterations=5))
+builds[]
+
+# The function must give the same kinds of penalties for every subproblem; `solve` throws if it
+# doesn't. A `TaskLocalValue` inside it builds the operator once per task instead:
+#
+# ```julia
+# pertask = TaskLocalValue(operator)
+# penalties = ctx -> [Transformed(pertask[], L1(1e-3))]
+# ```
+#
+# `constraints` takes a function of the context in the same way.

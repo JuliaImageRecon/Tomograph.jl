@@ -146,6 +146,16 @@ unknown ([`Transformed`](@ref)); constraints are [`RealProjection`](@ref),
 of the backend (RegularizedLeastSquares), which are passed on as they are. [`OnPart`](@ref)
 restricts a penalty or constraint to parts of a joint domain.
 
+`penalties` and `constraints` are each a list of terms or a function of the [`Context`](@ref) that
+returns the list, `ctx -> [Transformed(W(ctx), L1(lambda))]`. Terms given as a list are shared by
+all subproblems, as they are; an object in them, such as the operator of a transform, the model of
+[`PlugAndPlay`](@ref), the function of a [`Projection`](@ref) or a term of the backend, must then be
+safe to use from several tasks at once if the subproblems run in parallel. The function is instead
+called for every subproblem, with the context it is built for, so it can build objects that keep
+buffers, or that live on the device of the context, for each subproblem. It must return the same
+kinds of terms every time (it may differ in the objects, not in the terms); building the problem
+calls it once with the problem's context to check them.
+
 `storage` is the array type the data terms are built for, such as `Vector{Float32}` or
 `CuVector{Float32}`; the problem keeps it in a [`Context`](@ref), which the functions of a
 `Separable` receive and whose element type the result of [`solve`](@ref) has. If the data term of
@@ -158,12 +168,15 @@ dimension as far as it can without one, down to and including the first generate
 checks the dimensions it finds and, if it reaches one, that subproblem's data term. Everything else
 is checked subproblem by subproblem in [`solve`](@ref).
 """
-struct TomographicProblem{X,D,P<:Tuple,C<:Tuple,Ctx<:Context} <: AbstractInverseProblem
+struct TomographicProblem{X,D,P<:Tuple,C<:Tuple,Ctx<:Context,B<:NamedTuple} <: AbstractInverseProblem
   xdomain::X
   data::D
+  # the terms, for the problem's context if they are built by a function; what check reads
   penalties::P
   constraints::C
   context::Ctx
+  # the functions that build penalties and constraints per subproblem, or nothing for shared terms
+  builders::B
 end
 
 function TomographicProblem(xdomain::Union{AbstractDomain,JointDomain}, data; storage=nothing,
@@ -174,10 +187,44 @@ function TomographicProblem(xdomain::Union{AbstractDomain,JointDomain}, data; st
   end
   t = knownterm(data)
   t === nothing || checksubproblem(t, xdomain, ind, "a subproblem")
-  penalties, constraints = Tuple(penalties), Tuple(constraints)
-  foreach(q -> checkterm(q, Union{AbstractPenalty,Transformed}, "penalty", xdomain), penalties)
-  foreach(q -> checkterm(q, AbstractConstraint, "constraint", xdomain), constraints)
-  TomographicProblem(xdomain, data, penalties, constraints, problemcontext(t, storage))
+  ctx = problemcontext(t, storage)
+  builders = (penalties=builder(penalties), constraints=builder(constraints))
+  penalties = checkpenalties(buildterms(penalties, ctx, "penalties"), xdomain)
+  constraints = checkconstraints(buildterms(constraints, ctx, "constraints"), xdomain)
+  TomographicProblem(xdomain, data, penalties, constraints, ctx, builders)
+end
+
+# terms given as a function of the context are built per subproblem
+builder(f::Function) = f
+builder(terms) = nothing
+buildterms(f::Function, ctx::Context, what) = termlist(f(ctx), what)
+buildterms(terms, ctx::Context, what) = termlist(terms, what)
+termlist(terms::Union{Tuple,AbstractVector}, what) = Tuple(terms)
+termlist(terms, what) = throw(ArgumentError("$what are a list of terms or a function of the context that returns " *
+                                            "one, got $(typeof(terms))"))
+function checkpenalties(qs, xdomain)
+  foreach(q -> checkterm(q, Union{AbstractPenalty,Transformed}, "penalty", xdomain), qs)
+  qs
+end
+function checkconstraints(qs, xdomain)
+  foreach(q -> checkterm(q, AbstractConstraint, "constraint", xdomain), qs)
+  qs
+end
+
+# the penalties and constraints of a subproblem built for ctx: those of the problem, or built by
+# its functions, which must give the kinds of terms the problem was checked with
+function subproblemterms(p::TomographicProblem, ctx::Context, i::NamedTuple)
+  penalties = subproblemterms(p.builders.penalties, p.penalties, ctx, i, "penalties")
+  constraints = subproblemterms(p.builders.constraints, p.constraints, ctx, i, "constraints")
+  penalties, constraints
+end
+subproblemterms(::Nothing, terms, ctx, i, what) = terms
+function subproblemterms(f, checked, ctx, i, what)
+  terms = termlist(f(ctx), what)
+  map(termkind, terms) == map(termkind, checked) ||
+    throw(ArgumentError("subproblem $i: the function of the $what gave $(join(map(termkind, terms), ", ")), " *
+                        "but for the problem $(join(map(termkind, checked), ", "))"))
+  terms
 end
 
 # the context of a problem: from the data of the first subproblem if it is built (t), else the given storage
@@ -218,8 +265,10 @@ function Base.show(io::IO, ::MIME"text/plain", p::TomographicProblem)
     t === nothing && print(io, ", unless the function of $(first(last(levels))) separates further")
   end
   t === nothing || print(io, "\n  data term:      ", describeterm(t))
-  isempty(p.penalties) || print(io, "\n  penalties:      ", join(map(repr, p.penalties), ", "))
-  isempty(p.constraints) || print(io, "\n  constraints:    ", join(map(repr, p.constraints), ", "))
+  built(what) = getfield(p.builders, what) === nothing ? "" : " (built per subproblem)"
+  isempty(p.penalties) || print(io, "\n  penalties:      ", join(map(repr, p.penalties), ", "), built(:penalties))
+  isempty(p.constraints) ||
+    print(io, "\n  constraints:    ", join(map(repr, p.constraints), ", "), built(:constraints))
 end
 
 include("terms.jl")
