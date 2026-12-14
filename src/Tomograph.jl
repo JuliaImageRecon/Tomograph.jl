@@ -14,6 +14,8 @@ and the backend interface), `problems/linear/regls/` (the RegularizedLeastSquare
 """
 module Tomograph
 
+using Compat: @compat
+
 using Tomograms: Tomograms, AbstractDomain, ImageDomain
 import OhMyThreads
 import CommonSolve: solve, solve!, init
@@ -32,8 +34,8 @@ export CGNRSpec, KaczmarzSpec, FISTASpec, OptISTASpec, POGMSpec, ADMMSpec, Split
        PseudoInverseSpec, OSSARTSpec
 export Serial, Threaded
 # what backends, executors and new penalties use
-public AbstractInverseProblem, AbstractLinearSolverSpec, Subproblem, AbstractPenalty, check, init, solve!,
+@compat public AbstractInverseProblem, AbstractLinearSolverSpec, Subproblem, AbstractPenalty, check, init, solve!,
        isbackendterm, allocate, RegLSSpec, solverspec
-public AbstractExecutor, Worker, paralleldims, foreachsubproblem, workers, withworker
+@compat public AbstractExecutor, Worker, paralleldims, foreachsubproblem, workers, withworker
 
 end
