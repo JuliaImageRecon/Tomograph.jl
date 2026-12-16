@@ -31,6 +31,12 @@ end
   builtframes = Separable(:frame, [DataTerm(A=Float32.(G), b=Float32.(u[:, f])) for f in 1:L])
   res = Tomograph.solve(TomographicProblem(xdom, builtframes), KaczmarzSpec(; iterations=2))
   @test eltype(res.particles) == Float32 && eltype(res.background) == Float32
+  # also with different L2 weights per part, which scale the solution
+  perpart(prob, T) = Tomograph.solve(TomographicProblem(xdom, prob; penalties=[OnPart(:particles, L2(T(0.1))), OnPart(:background, L2(T(1)))]),
+                                     KaczmarzSpec(; iterations=5))
+  single, double = perpart(builtframes, Float32), perpart(Separable(:frame, [DataTerm(A=G, b=u[:, f]) for f in 1:L]), Float64)
+  @test eltype(single.particles) == Float32 && eltype(single.background) == Float32
+  @test isapprox(single.particles, double.particles; rtol=1e-4) && isapprox(single.background, double.background; rtol=1e-4)
   # the separable dimension must be in every part
   nobg = JointDomain(particles=particles, background=BackgroundDomain((coefficient=1:K,)))
   @test_throws ArgumentError TomographicProblem(nobg, perframe; storage=Vector{Float64})

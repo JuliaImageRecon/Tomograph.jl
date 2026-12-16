@@ -34,7 +34,9 @@ function foldingterms(sp::Subproblem, spec; perentry=false)
     throw(ArgumentError("$name takes one L2 weight for the whole unknown; for weights per part use KaczmarzSpec"))
   basis === nothing || throw(ArgumentError("L2 weights per part together with a basis are not supported yet"))
   all(>(0), w) || throw(ArgumentError("with L2 weights per part, every part needs a positive weight"))
-  [RLS.L2Regularization(w); others]
+  # the solver scales its solution with the weights: they have the precision of the data
+  T = real(eltype(something(sp.term.b, sp.term.AHb)))
+  [RLS.L2Regularization(T.(w)); others]
 end
 
 # For the solvers that split off every penalty with its own transform (ADMM, SplitBregman): the
