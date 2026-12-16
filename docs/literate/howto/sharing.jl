@@ -26,6 +26,31 @@ solveit(Separable(:frame, 3) do f, ctx
 end)
 builds[]
 
+# The subproblems then also share the solver. A solver computes some values from its operator, such as
+# the norms of its rows, and allocates work arrays; with one operator for all frames this happens
+# once. Tomograph reuses the solver for the next subproblem if the operators, the basis, the
+# penalties and the constraints are identical, which it checks with `===`. With a parallel executor,
+# there is one solver for each subproblem running at the same time.
+#
+# ## Changing an operator in place
+#
+# `===` sees that two subproblems use the same array, but not that its values have changed. If your
+# function writes a new system matrix into the same array for every frame, give `reuse=false`, so
+# that every frame gets a new solver. Without it, a solver keeps what it computed from the first
+# matrix, and the result is wrong without an error:
+
+buffer = zeros(16, 16)
+changing(; reuse) = solve(TomographicProblem(xdomain, Separable(:frame, 3; reuse) do f, ctx
+    copyto!(buffer, f * I(16))
+    DataTerm(A=buffer, b=fill(Float64(f), 16))
+  end; storage=Vector{Float64}), KaczmarzSpec(; iterations=1))
+parent(changing(reuse=false))[1, 1, :], parent(changing(reuse=true))[1, 1, :]
+
+# The correct value is 1 in every frame. In the macros, write `@separate frame in 1:3 reuse = false`.
+#
+# `reuse=false` also saves memory when every subproblem has a large operator of its own: the solver and
+# the operator of the last subproblem can be freed before the next operator is built.
+#
 # ## Building one operator per subproblem
 #
 # An operator built inside the function is built for every subproblem:
@@ -39,7 +64,9 @@ builds[]
 # ## Sharing at one level only
 #
 # With nested subproblems, an operator built in an outer subproblem is shared by its inner ones; see
-# [Write Separable Problems with Macros](@ref).
+# [Write Separable Problems with Macros](@ref). Only the solver of the latest subproblem is kept, so make
+# the dimension that shares the operator the inner one: frames inside slices, if every slice has its own
+# operator.
 #
 # ## Copying operators with state
 #

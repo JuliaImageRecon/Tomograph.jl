@@ -34,8 +34,8 @@ export CGNRSpec, KaczmarzSpec, FISTASpec, OptISTASpec, POGMSpec, ADMMSpec, Split
        PseudoInverseSpec, OSSARTSpec
 export Serial, Threaded
 # what backends, executors and new penalties use
-@compat public AbstractInverseProblem, AbstractLinearSolverSpec, Subproblem, AbstractPenalty, check, init, solve!,
-       isbackendterm, allocate, RegLSSpec, solverspec
+@compat public AbstractInverseProblem, AbstractLinearSolverSpec, Subproblem, AbstractPenalty, check, init, reinit!,
+       solve!, isbackendterm, allocate, RegLSSpec, solverspec
 @compat public AbstractExecutor, Worker, paralleldims, foreachsubproblem, workers, withworker
 
 end

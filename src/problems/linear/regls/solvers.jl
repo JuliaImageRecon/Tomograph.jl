@@ -46,13 +46,18 @@ end
 """
     RegLSState
 
-The solver of RegularizedLeastSquares for one subproblem and the data it runs on.
+The solver of RegularizedLeastSquares for a subproblem and the data it runs on.
 """
 struct RegLSState{S,D,X}
   solver::S
   data::D
   x0::X
 end
+RegLSState(solver, t::DataTerm, spec::RegLSSpec) = RegLSState(solver, solverdata(t, spec), t.x0)
+
+# the data a solver runs on: those that work on A take b, those on the normal equations AHb if it is given
+solverdata(t::DataTerm, ::Union{KaczmarzSpec,DirectSolverSpec,PseudoInverseSpec,OSSARTSpec}) = t.b
+solverdata(t::DataTerm, ::RegLSSpec) = t.AHb === nothing ? t.b : t.AHb
 
 init(sp::Subproblem, spec::CGNRSpec; ctx::Context) = normalstate(RLS.CGNR, sp, spec, foldingterms(sp, spec))
 
@@ -62,7 +67,7 @@ function init(sp::Subproblem, spec::KaczmarzSpec; ctx::Context)
   (t.A === nothing || t.b === nothing) &&
     throw(ArgumentError("KaczmarzSpec needs the forward operator A and the data b: it works on the rows of A"))
   reg = foldingterms(sp, spec; perentry=true)
-  RegLSState(RLS.Kaczmarz(t.A; regoption(reg)..., options(spec)...), t.b, t.x0)
+  RegLSState(RLS.Kaczmarz(t.A; regoption(reg)..., options(spec)...), t, spec)
 end
 
 init(sp::Subproblem, spec::DirectSolverSpec; ctx::Context) = factorized(RLS.DirectSolver, sp, spec)
@@ -75,7 +80,7 @@ function factorized(solver, sp, spec)
   reg = foldingterms(sp, spec)
   # it needs an L2 term among its terms: weight zero when the problem has none
   isempty(reg) || any(r -> RLS.sinktype(r) <: RLS.L2Regularization, reg) || pushfirst!(reg, RLS.L2Regularization(0.0))
-  RegLSState(solver(t.A; regoption(reg)..., options(spec)...), t.b, t.x0)
+  RegLSState(solver(t.A; regoption(reg)..., options(spec)...), t, spec)
 end
 
 init(sp::Subproblem, spec::FISTASpec; ctx::Context) = proxgradient(RLS.FISTA, sp, spec)
@@ -101,7 +106,7 @@ function init(sp::Subproblem, spec::OSSARTSpec; ctx::Context)
   (t.A === nothing || t.b === nothing) &&
     throw(ArgumentError("OSSARTSpec needs the forward operator A and the data b: it works on blocks of rows of A"))
   blocks = t.A isa RLS.LinearOperatorCollection.RowBlockOp ? (; blocks=t.A) : (;)
-  RegLSState(RLS.OSSART(t.A; blocks..., regoption(allterms(sp))..., options(spec)...), t.b, t.x0)
+  RegLSState(RLS.OSSART(t.A; blocks..., regoption(allterms(sp))..., options(spec)...), t, spec)
 end
 
 # A solver on the normal equations: from AHA and AHb when AHb is given, otherwise from A and b (and
@@ -110,15 +115,25 @@ function normalstate(solver, sp, spec, reg)
   t = sp.term
   opts = (; (reg isa NamedTuple ? reg : regoption(reg))..., options(spec)...)
   if t.AHb !== nothing
-    RegLSState(solver(nothing; AHA=t.AHA === nothing ? t.A' * t.A : t.AHA, opts...), t.AHb, t.x0)
+    RegLSState(solver(nothing; AHA=t.AHA === nothing ? t.A' * t.A : t.AHA, opts...), t, spec)
   else
-    RegLSState(solver(t.A; (t.AHA === nothing ? (;) : (; t.AHA))..., opts...), t.b, t.x0)
+    RegLSState(solver(t.A; (t.AHA === nothing ? (;) : (; t.AHA))..., opts...), t, spec)
   end
 end
 # the terms as the keyword of a solver; without terms the solver's default
 regoption(reg) = isempty(reg) ? (;) : (; reg=identity.(reg))
 # the fields of the spec that are set, as keywords of the solver
 options(s::RegLSSpec) = (; (n => getfield(s, n) for n in fieldnames(typeof(s)) if getfield(s, n) !== nothing)...)
+
+# --- reinit! -----------------------------------------------------------------------------------
+
+# the solvers reset themselves for new data in solve!, except for what restart! does
+reinit!(s::RegLSState, sp::Subproblem, spec::RegLSSpec; ctx::Context) =
+  RegLSState(restart!(s.solver), sp.term, spec)
+
+restart!(solver) = solver
+# Kaczmarz shuffles its row order in place: start again from the order of a new solver
+restart!(solver::RLS.Kaczmarz) = (solver.shuffleRows && sort!(solver.rowIndexCycle); solver)
 
 # --- solve! ------------------------------------------------------------------------------------
 

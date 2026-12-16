@@ -2,7 +2,7 @@
 #
 # Iterative solvers can report on every iteration, for example the residual, the current image, or a
 # comparison with a known solution. RegularizedLeastSquares.jl calls *callbacks* for this. In a
-# separable problem, each subproblem has its own solver and needs its own callbacks. So the
+# separable problem, each subproblem is solved on its own and needs its own callbacks. So the
 # `callbacks` keyword of [`solve`](@ref Tomograph.solve) takes a function, `callbacks = i -> ...`.
 # It is called with the index of each subproblem before the subproblem is solved, and returns the
 # callbacks for that subproblem.
@@ -42,7 +42,8 @@ solve(problem, CGNRSpec(; iterations=8); callbacks=track)
 
 # Each entry is a slice with the residuals of its first iterations. Instead of a callback object,
 # the function may also return a function of the solver and the iteration, for example to print
-# progress: `callbacks = i -> (solver, k) -> println(i, " ", k)`.
+# progress: `callbacks = i -> (solver, k) -> println(i, " ", k)`. Subproblems with the same operator
+# may share one solver, so copy what you keep of it, such as the current image.
 #
 # ## Tracking subproblems on threads
 #

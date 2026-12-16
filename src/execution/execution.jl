@@ -184,8 +184,10 @@ The functions of a [`Separable`](@ref) receive the [`Context`](@ref) of the prob
 `storage` of [`TomographicProblem`](@ref)), or the context of the worker that runs them. The result
 has the element type of the problem's storage; a solution with a wider element type, such as a
 complex one for real storage, is an error. The loops follow the nesting of the subproblems: an
-outer subproblem is built once for all of its inner ones. The `executor` runs the
-subproblems of the dimensions it names in parallel ([`paralleldims`](@ref)); the others run in order.
+outer subproblem is built once for all of its inner ones. Subproblems with the same operators and
+penalties share a solver, one per subproblem running at the same time (see [`Separable`](@ref)). The
+`executor` runs the subproblems of the dimensions it names in parallel ([`paralleldims`](@ref)); the
+others run in order.
 
 `callbacks` is a function that gives the callbacks of the solver backend for one subproblem:
 Tomograph calls `callbacks(i)` with the index of the subproblem, such as `(z = 3,)`, before it solves it,
@@ -197,31 +199,37 @@ function solve(p::AbstractInverseProblem, spec; executor::AbstractExecutor=Seria
   check(p, spec)
   ctx = p.context
   out = map(d -> allocate(eltype(ctx), d), partsof(p.xdomain))
-  run!(out, p, spec, p.data, NamedTuple(), ctx, executor, callbacks)
+  run!(out, p, spec, p.data, NamedTuple(), ctx, executor, callbacks, SolverCache())
   p.xdomain isa JointDomain ? out : out[1]
 end
 
-function run!(out, p, spec, s::Separable, i::NamedTuple, ctx::Context, ex::AbstractExecutor, cbs)
+function run!(out, p, spec, s::Separable, i::NamedTuple, ctx::Context, ex::AbstractExecutor, cbs, cache::SolverCache)
   d = dimname(s)
   haskey(i, d) && throw(ArgumentError("subproblem $i: the problem separates along $d twice"))
   checkdim(p.xdomain, d, nsubproblems(s))
-  next(k, c) = run!(out, p, spec, content(s, k, c), merge(i, NamedTuple{(d,)}((k,))), c, ex, cbs)
+  function next(k, c, solver)
+    run!(out, p, spec, content(s, k, c), merge(i, NamedTuple{(d,)}((k,))), c, ex, cbs, solver)
+    s.reuse || clear!(solver)
+  end
   if d in paralleldims(ex)
-    foreachsubproblem((k, w) -> next(k, w.ctx), ex, 1:nsubproblems(s), ctx)
+    pool = SolverPool()
+    foreachsubproblem(ex, 1:nsubproblems(s), ctx) do k, w
+      withcache(solver -> next(k, w.ctx, solver), pool, w.id)
+    end
   else
     for k in 1:nsubproblems(s)
-      next(k, ctx)
+      next(k, ctx, cache)
     end
   end
   out
 end
 
-function run!(out, p, spec, t, i::NamedTuple, ctx::Context, ex::AbstractExecutor, cbs)
+function run!(out, p, spec, t, i::NamedTuple, ctx::Context, ex::AbstractExecutor, cbs, cache::SolverCache)
   for d in paralleldims(ex)
     haskey(i, d) || throw(ArgumentError("the executor runs the subproblems along $d in parallel, " *
                                         "but the problem does not separate along $d"))
   end
-  solvesubproblem!(out, p, spec, t, i, ctx, cbs)
+  solvesubproblem!(out, p, spec, t, i, ctx, cbs, cache)
 end
 
 # writes the flat solution of one subproblem into the result of a part: the dimensions not in i, in

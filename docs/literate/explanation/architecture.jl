@@ -48,7 +48,8 @@ diagram([(0.2, 2.5, 2.8, 1.2, "modality package\ndata, operators,\npre- and post
 # A backend implements three functions. `check` looks at the penalties and constraints of the whole
 # problem before any subproblem is built, and refuses what its solver can't do. `init` turns one
 # subproblem into a solver, and refuses data terms that lack what the solver needs, such as a
-# matrix for Kaczmarz. `solve!` runs the solver. [Extending](@ref) lists them.
+# matrix for Kaczmarz. `reinit!` gives an existing solver the data of another subproblem with the same
+# operator. `solve!` runs the solver. [Extending](@ref) lists them.
 #
 # ## How an executor runs subproblems
 #

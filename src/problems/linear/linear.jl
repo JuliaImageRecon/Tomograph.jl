@@ -12,8 +12,8 @@ What must be given depends on the solver: a solver that needs `A` (Kaczmarz) nee
 solver on the normal equations (CGNR, FISTA, ADMM) accepts `AHA` and `AHb` alone. Without `A`,
 an initial guess and `SystemMatrixBasedNormalization` are not available, and
 `MeasurementBasedNormalization` is computed from `AHb`. Without `AHA`, the
-backend forms `A' * A`, once per subproblem; give `AHA` when a cheaper normal operator exists or the
-subproblems share one.
+backend forms `A' * A`, once per solver (see [`Separable`](@ref)); give `AHA` when a cheaper normal
+operator exists or the subproblems share one.
 
 With `basis = B`, `A` (and `AHA`, `AHb`) work on the coefficients `c` of the subproblem's image in the
 basis `B`: the image is `x = B c`. Penalties stay on the image; Tomograph maps them through `B`, solves
@@ -107,14 +107,24 @@ struct Subproblem{T<:DataTerm,P<:Tuple,C<:Tuple,R<:NamedTuple,S<:NamedTuple}
   shapes::S
 end
 
+# what a solver is built for: everything but the values of the data and the initial guess. Two keys are compared
+# with ===, which takes arrays and other mutable objects by identity and immutable ones (a transpose, a view,
+# L2(0.1)) by their fields. The ranges follow from the shapes.
+function solverkey(sp::Subproblem, ctx::Context)
+  t = sp.term
+  (t.A, t.AHA, t.basis, datakind(t.b), datakind(t.AHb), sp.penalties, sp.constraints, sp.shapes, ctx)
+end
+datakind(::Nothing) = nothing
+datakind(b) = (typeof(b), size(b))
+
 function solvesubproblem!(out, p::TomographicProblem, spec::AbstractLinearSolverSpec, t::DataTerm,
-                          i::NamedTuple, ctx::Context, callbacks)
+                          i::NamedTuple, ctx::Context, callbacks, cache::SolverCache)
   checksubproblem(t, p.xdomain, i, "subproblem $i")
   parts = partsof(p.xdomain)
   shapes = subshapes(parts, keys(i))
   penalties, constraints = subproblemterms(p, ctx, i)
   sp = Subproblem(t, penalties, constraints, partranges(shapes), shapes)
-  x = solve!(init(sp, spec; ctx); callbacks=callbacks === nothing ? nothing : callbacks(i))
+  x = solve!(cachedsolver!(cache, sp, spec, ctx); callbacks=callbacks === nothing ? nothing : callbacks(i))
   x = t.basis === nothing ? x : t.basis * x
   # the result lives in host memory: copy a solution from a device once
   x = x isa Array ? x : Array(x)
@@ -125,7 +135,8 @@ function solvesubproblem!(out, p::TomographicProblem, spec::AbstractLinearSolver
   end
   out
 end
-solvesubproblem!(out, p::TomographicProblem, spec, t, i::NamedTuple, ctx::Context, callbacks) =
+solvesubproblem!(out, p::TomographicProblem, spec, t, i::NamedTuple, ctx::Context, callbacks,
+                 cache::SolverCache) =
   throw(ArgumentError("subproblem $i: $(typeof(spec)) can't solve a data term of type $(typeof(t))"))
 
 include("regls/regls.jl")

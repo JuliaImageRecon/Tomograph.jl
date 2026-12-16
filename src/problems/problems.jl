@@ -38,6 +38,16 @@ method of `CommonSolve.init`.
 init
 
 """
+    reinit!(state, blockproblem, spec; ctx)
+
+The solver state for `blockproblem`, reusing the `state` of an earlier subproblem. [`solve`](@ref) calls it
+instead of [`init`](@ref) when the two differ only in the values of `b`, `AHb` and `x0`: the operators, the
+basis, the penalties and the constraints are identical objects, and shapes, spec and context are the same (see
+[`Separable`](@ref)). The solution must be the one a new state gives. Default: `init`, a new state.
+"""
+reinit!(state, blockproblem, spec; ctx::Context) = init(blockproblem, spec; ctx)
+
+"""
     solve!(state; callbacks=nothing)
 
 Runs the solver of `state` (from [`init`](@ref)) and returns the solution of the subproblem as a flat
@@ -271,5 +281,6 @@ function Base.show(io::IO, ::MIME"text/plain", p::TomographicProblem)
     print(io, "\n  constraints:    ", join(map(repr, p.constraints), ", "), built(:constraints))
 end
 
+include("cache.jl")
 include("terms.jl")
 include("linear/linear.jl")

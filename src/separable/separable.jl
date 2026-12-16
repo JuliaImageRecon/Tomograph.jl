@@ -42,6 +42,7 @@ tosubproblems(content, n::Integer) = FilledSubproblems(content, checkcount(n))
     Separable(dim => dataname, n) do k, ctx ... end
     Separable(dim, content, n)
     Separable(dim, contents::AbstractVector)
+    Separable(...; reuse=true)
 
 A problem that separates along the dimension `dim` of the unknown into `n` subproblems that do not
 affect each other. The function gives the content of subproblem `k`, built for the context `ctx`: a
@@ -49,16 +50,26 @@ affect each other. The function gives the content of subproblem `k`, built for t
 inner `Separable` is shared by all subproblems of that inner dimension. A content that is the same
 for every subproblem is given directly; a vector gives one per subproblem. `dataname` is the name of
 the dimension in the data (`:z => :slice`), only shown when printing.
+
+Subproblems solved one after another share one solver, with its work arrays and what it computed from the
+operator, if their operators (`A`, `AHA`), `basis`, penalties and constraints are identical (`===`); only
+their data and initial guess may differ. `===` does not compare the values of an array: give `reuse=false` if an
+operator or a penalty is changed in place between the subproblems of `dim`, otherwise the solver keeps what it
+computed from the old values, and the result is wrong without an error. With `reuse=false` the solver is dropped
+after each subproblem of `dim`, which also frees its memory before the next operator is built.
 """
 struct Separable{D,N,S<:AbstractSubproblems}
   subproblems::S
+  reuse::Bool
 end
-Separable{D,N}(s::AbstractSubproblems) where {D,N} = Separable{D,N,typeof(s)}(s)
+Separable{D,N}(s::AbstractSubproblems; reuse::Bool=true) where {D,N} = Separable{D,N,typeof(s)}(s, reuse)
 
-Separable(p::Pair{Symbol,Symbol}, content, n::Integer) = Separable{p.first,p.second}(tosubproblems(content, n))
-Separable(dim::Symbol, content, n::Integer) = Separable(dim => dim, content, n)
-Separable(p::Union{Symbol,Pair{Symbol,Symbol}}, contents::AbstractVector) = Separable(p, contents, length(contents))
-Separable(f::Function, p::Union{Symbol,Pair{Symbol,Symbol}}, n::Integer) = Separable(p, f, n)
+Separable(p::Pair{Symbol,Symbol}, content, n::Integer; reuse::Bool=true) =
+  Separable{p.first,p.second}(tosubproblems(content, n); reuse)
+Separable(dim::Symbol, content, n::Integer; reuse::Bool=true) = Separable(dim => dim, content, n; reuse)
+Separable(p::Union{Symbol,Pair{Symbol,Symbol}}, contents::AbstractVector; reuse::Bool=true) =
+  Separable(p, contents, length(contents); reuse)
+Separable(f::Function, p::Union{Symbol,Pair{Symbol,Symbol}}, n::Integer; reuse::Bool=true) = Separable(p, f, n; reuse)
 
 dimname(::Separable{D}) where {D} = D
 dataname(::Separable{D,N}) where {D,N} = N

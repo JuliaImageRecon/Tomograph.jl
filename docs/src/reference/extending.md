@@ -20,7 +20,8 @@ A backend defines an abstract subtype of `AbstractLinearSolverSpec` with one spe
 implements `check`, `init` and `solve!` for it; `init` and `solve!` are the functions of
 CommonSolve.jl. Its own terms pass through with `isbackendterm`. New penalty functions are
 subtypes of `AbstractPenalty`, which a backend translates. A backend may add methods of
-`solverspec` for names of its solvers.
+`solverspec` for names of its solvers, and a method of `reinit!` to reuse a solver for subproblems that
+differ only in their data.
 
 ```@docs
 Tomograph.AbstractInverseProblem
@@ -29,6 +30,7 @@ Tomograph.AbstractPenalty
 Tomograph.Subproblem
 Tomograph.check
 Tomograph.init
+Tomograph.reinit!
 Tomograph.solve!
 Tomograph.isbackendterm
 ```

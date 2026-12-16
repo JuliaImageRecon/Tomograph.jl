@@ -27,7 +27,8 @@ end
 
 Each `@separate dim in 1:n` (or `dim in 1:n => dataname`) separates the problem along `dim`; the
 statements after it run once per subproblem of that dimension, so what is computed before an inner
-`@separate` is shared by its subproblems. The ranges are subproblem numbers and start at 1. The last
+`@separate` is shared by its subproblems. `@separate z in 1:n reuse = false` builds a new solver for every
+subproblem of that dimension, see [`Separable`](@ref). The ranges are subproblem numbers and start at 1. The last
 expression is the [`DataTerm`](@ref) of a subproblem. Statements before the first `@separate` run
 once. A body without `@separate` gives that data term itself, not `Separable`.
 
@@ -65,6 +66,7 @@ end
 """
     @separate dim in 1:n
     @separate dim in 1:n => dataname
+    @separate dim in 1:n reuse = false
 
 Separates the problem along `dim` in the body of [`@separable`](@ref) or [`@problem`](@ref); not allowed
 elsewhere.
@@ -105,18 +107,23 @@ function separablebody(body; outer::Bool=true)
   outer && any(usesctx, pre) &&
     throw(ArgumentError("@storage and @context need the context of a subproblem: use them after the first @separate"))
   i === nothing && return Expr(:block, map(qualify, stmts)...)
-  var, range, names = parsemarker(stmts[i])
+  var, range, names, options = parsemarker(stmts[i])
   inner = separablebody(Expr(:block, stmts[i+1:end]...); outer=false)
   f = Expr(:->, Expr(:tuple, var, CTX), inner)
-  call = Expr(:call, GlobalRef(@__MODULE__, :Separable), f, names,
+  call = Expr(:call, GlobalRef(@__MODULE__, :Separable), options..., f, names,
               Expr(:call, GlobalRef(@__MODULE__, :rangecount), range))
   Expr(:block, map(qualify, pre)..., call)
 end
 
 function parsemarker(m)
   args = filter(a -> !(a isa LineNumberNode), m.args[2:end])
-  length(args) == 1 || throw(ArgumentError("@separate takes one argument: dim in 1:n [=> dataname]"))
+  usage = "@separate takes dim in 1:n [=> dataname] [reuse = false]"
+  1 <= length(args) <= 2 || throw(ArgumentError(usage))
   ex = args[1]
+  options = map(args[2:end]) do a
+    Meta.isexpr(a, :(=)) && a.args[1] == :reuse || throw(ArgumentError("$usage, got $a"))
+    Expr(:parameters, Expr(:kw, :reuse, a.args[2]))
+  end
   dataname = nothing
   if Meta.isexpr(ex, :call) && ex.args[1] == :(=>)
     ex, d = ex.args[2], ex.args[3]
@@ -128,7 +135,7 @@ function parsemarker(m)
     throw(ArgumentError("@separate: expected dim in 1:n, got $ex"))
   var, range = ex.args[2], ex.args[3]
   names = dataname === nothing ? QuoteNode(var) : Expr(:call, :(=>), QuoteNode(var), QuoteNode(dataname))
-  var, range, names
+  var, range, names, options
 end
 
 # the number of subproblems of a range of subproblem numbers
