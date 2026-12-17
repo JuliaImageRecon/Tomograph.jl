@@ -22,5 +22,6 @@ Tomograph = {path = ".."}
 CTOperators = "0.4"
 CairoMakie = "0.15"
 Documenter = "1"
+FFTW = "1.10.0"
 ImagePhantoms = "0.8"
 Literate = "2"
