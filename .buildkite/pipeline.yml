@@ -1,0 +1,22 @@
+steps:
+  - label: "Nvidia GPUs -- Tomograph.jl"
+    plugins:
+      - JuliaCI/julia#v1:
+          version: "1"
+    agents:
+      queue: "cuda"
+    command: |
+      julia --color=yes test/gpu/run.jl cuda
+    timeout_in_minutes: 30
+
+  - label: "AMD GPUs -- Tomograph.jl"
+    plugins:
+      - JuliaCI/julia#v1:
+          version: "1"
+    agents:
+      queue: "rocm"
+      rocmgpu: "*"
+    command: |
+      julia --color=yes test/gpu/run.jl rocm
+    timeout_in_minutes: 30
+    soft_fail: true
