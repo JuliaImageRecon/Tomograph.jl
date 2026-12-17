@@ -10,10 +10,6 @@ OhMyThreads = "67456a42-1dca-4109-a031-0a68de7e3ad5"
 RegularizedLeastSquares = "1e9c538a-f78c-5de5-8ffb-0b6dbe892d23"
 Tomograms = "a558cd07-c343-4fc3-8cfc-66b31d775242"
 
-[sources]
-RegularizedLeastSquares = {path = "../RegularizedLeastSquares"}
-Tomograms = {path = "../Tomograms.jl"}
-
 [compat]
 Aqua = "0.8"
 CommonSolve = "0.2"

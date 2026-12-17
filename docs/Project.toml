@@ -16,12 +16,10 @@ Tomograph = "b54b7fca-52f0-4877-80a2-d07011eef603"
 Wavelets = "29a6e085-ba6d-5f35-a997-948ac2efa89a"
 
 [sources]
-CTOperators = {path = "../../CTOperators"}
-RegularizedLeastSquares = {path = "../../RegularizedLeastSquares"}
-Tomograms = {path = "../../Tomograms.jl"}
 Tomograph = {path = ".."}
 
 [compat]
+CTOperators = "0.4"
 CairoMakie = "0.15"
 Documenter = "1"
 ImagePhantoms = "0.8"

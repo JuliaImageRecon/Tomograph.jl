@@ -35,7 +35,7 @@ summary(image), norm(parent(image) - disc) / norm(disc)
 ```
 
 !!! warning
-    Tomograph.jl is a prototype. Its interface may change with any release.
+    Tomograph.jl is early in its development, and its interface may still change.
 
 ## What Tomograph does
 
@@ -58,10 +58,15 @@ how a modality stores its sinograms, k-space data or system matrices.
 
 ## Installation
 
-Tomograph.jl is not registered yet, and it needs unreleased versions of its dependencies. For now
-it is installed from development checkouts of Tomograph.jl, Tomograms.jl and
-RegularizedLeastSquares.jl (see the `[sources]` section of its `Project.toml`). The examples in
-these docs also use CTOperators.jl, LinearOperatorCollection.jl, ImagePhantoms.jl and CairoMakie.
+Install Tomograph.jl with Julia's package manager:
+
+```julia
+using Pkg
+Pkg.add("Tomograph")
+```
+
+The examples in these docs also use CTOperators.jl, LinearOperatorCollection.jl, ImagePhantoms.jl and
+CairoMakie.
 
 ## Where to go next
 

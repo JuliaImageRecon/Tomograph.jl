@@ -14,6 +14,6 @@ loading data, pre- and post-processing and building their problems.
 [![codecov](https://codecov.io/gh/JuliaImageRecon/Tomograph.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/JuliaImageRecon/Tomograph.jl)
 
 > [!IMPORTANT]
-> Tomograph.jl is in early development. Nothing is released and the interface changes freely.
+> Tomograph.jl is early in its development, and its interface may still change.
 
 Part of the [JuliaImageRecon](https://github.com/JuliaImageRecon) family.
