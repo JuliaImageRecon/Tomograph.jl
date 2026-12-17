@@ -17,9 +17,9 @@ jobs:
       security-events: write # needed to upload the report to code scanning
     steps:
       - name: Clone source code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
       - name: Checkout the Julia rules
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           repository: JuliaComputing/semgrep-rules-julia
           ref: main
